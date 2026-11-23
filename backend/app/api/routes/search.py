@@ -3,6 +3,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_user
+from app.config.beta import ACTIVE_STORAGE_TYPES
 from app.db import get_db
 from app.models.entities import Content, Profile
 from app.schemas import SearchOut
@@ -16,6 +17,7 @@ async def search(q: str = Query(min_length=2), _: Profile = Depends(current_user
     rows = (
         await db.scalars(
             select(Content)
+            .where(Content.type.in_(ACTIVE_STORAGE_TYPES))
             .where(or_(Content.title.ilike(pattern), Content.subtitle.ilike(pattern), Content.description.ilike(pattern)))
             .limit(30)
         )

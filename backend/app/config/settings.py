@@ -1,5 +1,6 @@
 from functools import lru_cache
-from pydantic import model_validator
+from typing import Literal
+from pydantic import model_validator,Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,12 +11,14 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+asyncpg://gaas:gaas@localhost:5432/gaas"
     database_echo: bool = False
+    database_connection_mode: Literal["auto","session"] = "auto"
     database_pool_size: int = 5
     database_max_overflow: int = 10
     database_pool_recycle_seconds: int = 1800
     database_create_tables: bool = False
     database_statement_cache_size: int | None = None
-    database_ssl_verify: bool = False
+    database_ssl_verify: bool = True
+    database_ssl_ca_file: str | None = None
     redis_url: str = "redis://localhost:6379/0"
 
     supabase_url: str | None = None
@@ -23,6 +26,7 @@ class Settings(BaseSettings):
     supabase_publishable_key: str | None = None
     supabase_service_role_key: str | None = None
     supabase_auth_timeout_seconds: float = 10
+    auth_redirect_url: str | None = None
     database_ssl: bool = False
 
     jwt_secret_key: str = "change-me"
@@ -30,11 +34,26 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
 
     openai_api_key: str | None = None
+    gemini_api_key: str | None = None
+    gemini_model: str = 'gemini-3.1-flash-lite'
     llm_provider: str = "local"
     openai_model: str = "gpt-4.1-mini"
     openai_embedding_model: str = "text-embedding-3-small"
+    match_minimum_decisions: int = Field(default=8,ge=1,le=1000)
+    match_minimum_dimensions: int = Field(default=2,ge=1,le=6)
+    match_stable_updates: int = Field(default=2,ge=1,le=10)
+    match_minimum_interests: int = Field(default=2,ge=1,le=100)
+    discovery_chat_operations_enabled: bool = False
+    match_coherence: float = Field(default=.6,gt=0,le=1)
+    discovery_language: str = "it-IT"
+    discovery_region: str = "IT"
+    discovery_ai_timeout_seconds: float = 25
+    discovery_ai_max_output_tokens: int = 800
+    discovery_availability_max_days: int = 14
 
     tmdb_api_key: str | None = None
+    tmdb_api_access_token: str | None = None
+    omdb_api_key: str | None = None
     tmdb_base_url: str = "https://api.themoviedb.org/3"
     tmdb_image_base_url: str = "https://image.tmdb.org/t/p/w500"
 

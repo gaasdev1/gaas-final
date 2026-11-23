@@ -1,9 +1,22 @@
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx
 from fastapi import HTTPException
 
 from app.config.settings import get_settings
+from app.discovery.timing import span
+_auth_client=None
+
+async def close_auth_client():
+    global _auth_client
+    if _auth_client is not None:await _auth_client.aclose();_auth_client=None
+
+def auth_client():
+    global _auth_client
+    if _auth_client is None or _auth_client.is_closed:
+        _auth_client=httpx.AsyncClient(timeout=get_settings().supabase_auth_timeout_seconds,limits=httpx.Limits(max_connections=20,max_keepalive_connections=10))
+    return _auth_client
 
 
 def supabase_api_key() -> str:
@@ -27,20 +40,33 @@ async def supabase_request(method: str, path: str, *, token: str | None = None, 
     headers = {"apikey": key}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    async with httpx.AsyncClient(timeout=settings.supabase_auth_timeout_seconds) as client:
-        response = await client.request(method, auth_url(path), headers=headers, json=json)
+    try:
+        with span('auth'):
+            client=auth_client()
+            response = await client.request(method, auth_url(path), headers=headers, json=json)
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail={"code": "auth_timeout"}) from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail={"code": "auth_unavailable"}) from exc
     if response.status_code >= 400:
-        detail = response.json() if response.headers.get("content-type", "").startswith("application/json") else response.text
-        raise HTTPException(status_code=response.status_code, detail=detail)
-    return response.json()
+        payload = response.json() if response.headers.get("content-type", "").startswith("application/json") else {}
+        # Return stable error codes, never upstream HTML, credentials or raw diagnostics.
+        code = payload.get("error_code") or payload.get("code") or "auth_request_failed"
+        raise HTTPException(status_code=response.status_code, detail={"code": code})
+    return response.json() if response.content else {}
 
 
 async def sign_up(email: str, password: str, username: str) -> dict[str, Any]:
     return await supabase_request(
         "POST",
-        "signup",
+        redirect_path("signup"),
         json={"email": email, "password": password, "data": {"display_name": username, "username": username}},
     )
+
+
+def redirect_path(path: str) -> str:
+    redirect = get_settings().auth_redirect_url
+    return f"{path}?{urlencode({'redirect_to': redirect})}" if redirect else path
 
 
 async def sign_in(email: str, password: str) -> dict[str, Any]:
@@ -52,4 +78,9 @@ async def sign_in(email: str, password: str) -> dict[str, Any]:
 
 
 async def get_auth_user(token: str) -> dict[str, Any]:
-    return await supabase_request("GET", "user", token=token)
+    try:
+        return await supabase_request("GET", "user", token=token)
+    except HTTPException as exc:
+        if exc.status_code in {400, 401, 403}:
+            raise HTTPException(status_code=401, detail={"code": "invalid_session"}) from exc
+        raise

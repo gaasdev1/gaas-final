@@ -1,11 +1,13 @@
 from collections.abc import AsyncGenerator
 import ssl
+from pathlib import Path
 from uuid import uuid4
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
+from sqlalchemy.engine import make_url
 from app.config.settings import get_settings
 from app.models.base import Base
 
@@ -41,15 +43,31 @@ def is_supabase_url(url: str) -> bool:
 def uses_transaction_pooler(url: str) -> bool:
     parsed = urlparse(url.replace("postgresql+asyncpg://", "postgresql://", 1))
     host = parsed.hostname or ""
-    return "pooler.supabase.com" in host or parsed.port == 6543
+    return parsed.port == 6543
 
 
-def engine_connect_args() -> dict:
+def effective_database_url(url: str, mode: str) -> str:
+    parsed=make_url(url)
+    if mode=='session':
+        if not parsed.host or 'pooler.supabase.com' not in parsed.host or parsed.port not in (5432,6543):
+            raise ValueError('Session mode requires a verified shared pooler endpoint')
+        return parsed.set(port=5432).render_as_string(hide_password=False)
+    return url
+
+
+def engine_connect_args(url: str | None = None) -> dict:
     args: dict = {}
-    url = settings.database_url
+    url = url or settings.database_url
     if settings.database_ssl or is_supabase_url(url):
         if settings.database_ssl_verify:
-            args["ssl"] = True
+            ca_file=settings.database_ssl_ca_file or None
+            if ca_file is None and is_supabase_url(url):
+                ca_file=str(Path(__file__).resolve().parents[1]/'certs'/'supabase-root-2021.crt')
+            # Application-scoped trust only; missing/invalid CA fails closed.
+            context=ssl.create_default_context(cafile=ca_file)
+            context.check_hostname=True
+            context.verify_mode=ssl.CERT_REQUIRED
+            args["ssl"] = context
         else:
             ssl_context = ssl.create_default_context()
             ssl_context.check_hostname = False
@@ -64,13 +82,16 @@ def engine_connect_args() -> dict:
     return args
 
 
+engine_url=effective_database_url(settings.database_url,settings.database_connection_mode)
+
 engine_kwargs = {
     "echo": settings.database_echo,
+    "hide_parameters": True,
     "pool_pre_ping": True,
-    "connect_args": engine_connect_args(),
+    "connect_args": engine_connect_args(engine_url),
 }
 
-if uses_transaction_pooler(settings.database_url):
+if uses_transaction_pooler(engine_url):
     engine_kwargs["poolclass"] = NullPool
 else:
     engine_kwargs["pool_size"] = settings.database_pool_size
@@ -79,10 +100,58 @@ else:
 
 
 engine = create_async_engine(
-    with_asyncpg_options(settings.database_url),
+    with_asyncpg_options(engine_url),
     **engine_kwargs,
 )
-SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
+from sqlalchemy import event
+from time import perf_counter
+from app.discovery.timing import timings
+@event.listens_for(engine.sync_engine,'before_cursor_execute')
+def query_start(conn,cursor,statement,parameters,context,executemany):
+    context._gaas_started=perf_counter()
+    record=timings.get()
+    if record is not None:record['query_count']=record.get('query_count',0)+1
+@event.listens_for(engine.sync_engine,'after_cursor_execute')
+def query_end(conn,cursor,statement,parameters,context,executemany):
+    record=timings.get()
+    if record is not None:record['db']=record.get('db',0)+(perf_counter()-context._gaas_started)*1000
+@event.listens_for(engine.sync_engine,'do_connect')
+def connect_start(dialect,connection_record,cargs,cparams):
+    connection_record.info['_gaas_connect_started']=perf_counter()
+@event.listens_for(engine.sync_engine,'connect')
+def connect_end(connection,connection_record):
+    record=timings.get();started=connection_record.info.pop('_gaas_connect_started',None)
+    if record is not None and started is not None:record['db_connect']=record.get('db_connect',0)+(perf_counter()-started)*1000
+
+from sqlalchemy.orm import Session
+@event.listens_for(Session,'after_transaction_create')
+def transaction_start(session,transaction):
+    if transaction.parent is None:transaction._gaas_started=perf_counter()
+@event.listens_for(Session,'after_transaction_end')
+def transaction_end(session,transaction):
+    if transaction.parent is not None:return
+    session.info.pop('gaas_preferences',None);session.info.pop('gaas_derived',None);session.info.pop('gaas_vocabulary',None)
+    record=timings.get();started=getattr(transaction,'_gaas_started',None)
+    if record is not None and started is not None:record['db_transaction']=record.get('db_transaction',0)+(perf_counter()-started)*1000
+
+class MeasuredSession(AsyncSession):
+    async def _measure_acquire(self):
+        if not self.in_transaction():
+            from app.discovery.timing import span
+            with span('db_acquire'):await self.connection()
+    async def execute(self,*args,**kwargs):
+        await self._measure_acquire();return await super().execute(*args,**kwargs)
+    async def scalar(self,*args,**kwargs):
+        await self._measure_acquire();return await super().scalar(*args,**kwargs)
+    async def scalars(self,*args,**kwargs):
+        await self._measure_acquire();return await super().scalars(*args,**kwargs)
+    async def get(self,*args,**kwargs):
+        await self._measure_acquire();return await super().get(*args,**kwargs)
+    async def commit(self):
+        from app.discovery.timing import span
+        with span('db_commit'):return await super().commit()
+
+SessionLocal = async_sessionmaker(engine, class_=MeasuredSession, expire_on_commit=False)
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:

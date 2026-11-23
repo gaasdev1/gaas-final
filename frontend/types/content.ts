@@ -2,6 +2,8 @@ export type ContentType = 'movie' | 'tv' | 'anime' | 'manga' | 'game' | 'book' |
 
 export type Content = {
   id: string;
+  watched?:boolean;decision_kind?:string|null;selection_label?:string;
+  affinity?:{version:string;score?:number;reasons:string[];contributions?:{source:string;value:number;reason:string}[]};
   content_type: ContentType;
   title: string;
   description: string;
@@ -16,4 +18,23 @@ export type Content = {
   source: string;
   external_id: string;
   external_url?: string;
+  ai_reason?: string;
+  compatibility_score?: number;
+  confidence_score?: number;
+  match_level?: 'NO_MATCH' | 'COMPATIBLE' | 'STRONG_SIGNAL' | 'MATCH';
+  already_consumed?: boolean;
+  eligible_for_match?: boolean;
+  mood_tags?: string[];
+  community_signal?: string;
+  runtime_minutes?: number|null;
+  episode_runtime_minutes?: number|null;
+  language?: string|null;
+  country?: string|null;
+  release_date?: string|null;
+  series_status?: string|null;
+  explanation_source?: string;
+  availability_status?: string;
+  decision_version?:number;
+  catalog_updated_at?:string;
+  availability?: {catalog_id?:number|null;provider_id:string;name:string;mode:string;region:string;url?:string;checked_at:string;source:string}[];
 };

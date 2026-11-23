@@ -1,269 +1,41 @@
-﻿import { useEffect, useMemo, useRef } from 'react';
-import { Animated, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
-import { api } from '@/services/api';
+import {platformName} from '@/config/platforms';
+import {useIsFocused} from '@react-navigation/native';
+import {useCallback,useState} from 'react';
+import {Pressable,Text,View,useWindowDimensions} from 'react-native';
+import {useFocusEffect,router} from 'expo-router';
+import {useQuery} from '@tanstack/react-query';
+import {Settings,User,MonitorPlay,ShieldCheck,Eye,LogOut,Info,Pencil} from 'lucide-react-native';
+import {api,authSession} from '@/services/api';
+import {AuthGate,useAuthState} from '@/components/AuthGate';
+import {DiscoveryPreferences} from '@/components/DiscoveryPreferences';
+import {type ProfileSummary,signedGenres} from '@/services/profile-data';
+import {visual as v,genreLabel} from '@/config/visual';
+import {Page,Section,Button,Chip,QuietAction,SettingsRow,Sheet,StateNotice,uiStyles as s} from '@/components/MobileUI';
+export default function Profile(){return <AuthGate mode="authenticated"><ProfileContent/></AuthGate>;}
+type Panel='platforms'|'tastes'|'exclusions'|'watched'|'settings'|'conflicts'|'credits';
+const titles:Record<Panel,string>={platforms:'Le tue piattaforme',tastes:'I tuoi gusti',exclusions:'Esclusioni',watched:'Guardati e giudizi',settings:'Impostazioni',conflicts:'Una preferenza da rivedere',credits:'Informazioni'};
+function Genres({values,empty,tone='neutral'}:{values:string[];empty:string;tone?:'neutral'|'positive'|'avoid'|'excluded'}){const [all,setAll]=useState(false);return <>{values.length?<><View style={s.wrap}>{(all?values:values.slice(0,5)).map(g=><Chip key={g} label={genreLabel(g)} tone={tone}/>)}</View>{values.length>5&&<QuietAction compact label={all?'Mostra meno':`Mostra tutti (${values.length})`} onPress={()=>setAll(x=>!x)}/>}</>:<Text style={s.muted}>{empty}</Text>}</>;}
+function Identity({name,onSettings}:{name:string;onSettings:()=>void}){const {fontScale}=useWindowDimensions();const avatar=<View style={{width:56,height:56,borderRadius:28,backgroundColor:v.colors.accent,alignItems:'center',justifyContent:'center'}}><User size={27} color={v.colors.onAccent}/></View>;const settings=<Pressable accessibilityRole="button" accessibilityLabel="Impostazioni" onPress={onSettings} style={s.icon}><Settings size={22} color={v.colors.text}/></Pressable>;const label=<Text style={{fontFamily:v.font,color:v.colors.muted,fontSize:12,letterSpacing:2}}>IL TUO SPAZIO</Text>;return fontScale>1.3?<View style={{gap:12}}><View style={s.row}>{avatar}<View style={{flex:1}}>{label}</View>{settings}</View><Text style={s.title}>{name}</Text></View>:<View style={s.row}>{avatar}<View style={{flex:1,minWidth:0,gap:2}}>{label}<Text style={s.title}>{name}</Text></View>{settings}</View>;}
+function ProfileContent(){
+ const focused=useIsFocused(),auth=useAuthState(),owner=auth.profile?.id;const [panel,setPanel]=useState<Panel>();
+ const query=useQuery({queryKey:['profile-summary',owner],queryFn:async({signal})=>(await api.get<ProfileSummary>('/profile/taste',{signal})).data,enabled:!!owner&&focused});
+ useFocusEffect(useCallback(()=>{void query.refetch();},[owner]));
+ const data=query.data,prefs=data?.declared_preferences;
+ return <Page testID="profile-live-fix" maxWidth={620} gap={24}><Identity name={auth.profile?.username??'Il tuo account'} onSettings={()=>setPanel('settings')}/>
 
-function pickArchetype(signals: string[]) {
-  const joined = signals.join(' ').toLowerCase();
-  if (joined.includes('fantascienza') || joined.includes('spazio')) return 'Esploratore Esistenziale';
-  if (joined.includes('thriller') || joined.includes('oscuro')) return 'Stratega Oscuro';
-  if (joined.includes('emotivo') || joined.includes('romance')) return 'Romantico Cosmico';
-  if (joined.includes('mistero') || joined.includes('spiazzante')) return 'Analista Emotivo';
-  return 'Curatore Notturno';
+ {query.isLoading&&<StateNotice loading message="Carico il profilo…"/>}{query.isError&&<StateNotice message="Non riesco a rileggere il profilo. Le modifiche potrebbero essere salvate." onRetry={()=>void query.refetch()}/>}
+ {data&&!data.ready&&<StateNotice message="Il riepilogo non è ancora disponibile." onRetry={()=>void query.refetch()}/>}
+ {data?.ready&&prefs&&<>
+ <Section title="Le tue piattaforme" action={<QuietAction label="Modifica piattaforme" onPress={()=>setPanel('platforms')} icon={<Pencil size={18} color={v.colors.muted}/>}/>}>{prefs.platform_ids.length>0&&<View style={[s.wrap,{backgroundColor:v.colors.surface,borderRadius:18,padding:12}]}>{prefs.platform_ids.map(id=><View key={id} style={[s.row,{padding:8,borderRadius:12,backgroundColor:v.colors.raised}]}><MonitorPlay size={18} color={v.colors.muted}/><Text style={s.muted}>{((p)=>p?platformName(p):'Servizio salvato')(data.vocabulary.platforms.find(p=>p.id===id))}</Text></View>)}</View>}{!prefs.platform_ids.length&&<Text style={s.muted}>Aggiungi i servizi che usi per guardare film e serie.</Text>}</Section>
+ <Section title="I tuoi gusti" action={<QuietAction label="Modifica gusti" onPress={()=>setPanel('tastes')} icon={<Pencil size={18} color={v.colors.muted}/>}/>}><Text style={s.label}>Mi piacciono</Text><Genres tone="positive" values={data.effective_preferences.favorite_genres} empty="Scegli i generi che ti piacciono."/><Text style={s.label}>Preferisco evitare</Text><Genres tone="avoid" values={prefs.avoid_genres} empty="Nessuna preferenza da evitare."/>{data.declared_conflicts.length>0&&<View style={[s.row,{flexWrap:'wrap',gap:6}]}><Info size={18} color={v.colors.accent}/><Text style={[s.muted,{flexShrink:1}]}>Una preferenza da rivedere</Text><QuietAction compact label="Risolvi" onPress={()=>setPanel('conflicts')}/></View>}</Section>
+ <Section title="Esclusioni" action={<QuietAction label="Modifica esclusioni" onPress={()=>setPanel('exclusions')} icon={<Pencil size={18} color={v.colors.muted}/>}/>}><Text style={s.muted}>Esclusi dalle proposte, salvo una tua eccezione.</Text><Genres tone="excluded" values={prefs.blocked_genres??[]} empty="Puoi scegliere cosa non vuoi trovare."/></Section>
+ <Section title="Guardati e giudizi"><Text style={s.body}>{data.activity.watched_liked??0} {(data.activity.watched_liked??0)===1?'apprezzato':'apprezzati'} · {data.activity.watched_disliked??0} {(data.activity.watched_disliked??0)===1?'non apprezzato':'non apprezzati'} · {data.activity.watched_unrated??0} senza giudizio</Text><SettingsRow label="Rivedi i giudizi" onPress={()=>setPanel('watched')} icon={<Eye size={20} color={v.colors.text}/>}/><QuietAction label="Apri il Vault" onPress={()=>router.push('/tabs/favorites')}/>{signedGenres(data.derived_taste.genre_weights,true).length>0&&<><Text style={s.muted}>Dai tuoi giudizi emergono</Text><Genres values={signedGenres(data.derived_taste.genre_weights,true).slice(0,5).map(g=>data.derived_taste.genre_labels?.[g]??g)} empty=""/></>}</Section>
+ </>}
+ {panel&&<Sheet title={titles[panel]} onClose={()=>setPanel(undefined)}>
+ {panel==='settings'&&<><SettingsRow label="Informazioni" icon={<Info size={22} color={v.colors.muted}/>} onPress={()=>setPanel('credits')}/><SettingsRow label="Esci dall’account" icon={<LogOut size={22} color={v.colors.muted}/>} onPress={()=>void authSession.logout()}/></>}
+ {panel==='credits'&&<><Text style={s.heading}>GAAS</Text><Text style={s.muted}>Film e serie da scoprire insieme.</Text><Text style={s.muted}>Locandine, trame e disponibilità provengono dai servizi di catalogo. Offerte e condizioni possono cambiare: verifica sulla piattaforma prima di guardare.</Text></>}
+ {panel==='conflicts'&&data&&<><Text style={s.body}>Questi generi sono sia graditi sia da evitare o esclusi:</Text><View style={s.wrap}>{data.declared_conflicts.map(g=><Chip key={g} label={genreLabel(g)} tone="excluded"/>)}</View><Text style={s.muted}>Finché non li modifichi, vengono evitati. Per tornare a proporli, rimuovili dai generi da evitare e dalle esclusioni. Per continuare a evitarli, rimuovili dai graditi. Il cambiamento si applica soltanto con “Salva preferenze”.</Text><Button label="Rivedi i gusti" onPress={()=>setPanel('tastes')}/><Button label="Rivedi le esclusioni" onPress={()=>setPanel('exclusions')}/></>}
+ {data&&['platforms','tastes','exclusions','watched'].includes(panel)&&<DiscoveryPreferences key={panel} summary={data} section={panel as 'platforms'|'tastes'|'exclusions'|'watched'} onRefresh={()=>query.refetch()}/>}
+ </Sheet>}
+ </Page>;
 }
-
-function FloatingSignal({ label, index }: { label: string; index: number }) {
-  const drift = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(drift, { toValue: 1, duration: 2600 + index * 260, useNativeDriver: true }),
-        Animated.timing(drift, { toValue: 0, duration: 2600 + index * 260, useNativeDriver: true })
-      ])
-    ).start();
-  }, [drift, index]);
-
-  const translateY = drift.interpolate({ inputRange: [0, 1], outputRange: [0, index % 2 ? -8 : 8] });
-  const translateX = drift.interpolate({ inputRange: [0, 1], outputRange: [0, index % 2 ? 5 : -5] });
-
-  return (
-    <Animated.View style={[styles.signal, { transform: [{ translateY }, { translateX }] }]}>
-      <Text style={styles.signalText}>{label}</Text>
-    </Animated.View>
-  );
-}
-
-function Stat({ value, label }: { value: string; label: string }) {
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </View>
-  );
-}
-
-export default function Profile() {
-  const profile = useQuery({ queryKey: ['profile'], queryFn: async () => (await api.get('/profile')).data });
-  const { data } = useQuery({ queryKey: ['taste'], queryFn: async () => (await api.get('/profile/taste')).data });
-  const rawSignals = Object.entries(data?.preferred_genres ?? {})
-    .sort((a, b) => Math.abs(Number(b[1])) - Math.abs(Number(a[1])))
-    .map(([name]) => name);
-  const signals = rawSignals.slice(0, 7);
-  const hasTaste = signals.length > 0;
-  const archetype = useMemo(() => pickArchetype(signals), [signals]);
-  const totalSignals = rawSignals.length;
-  const rareScore = hasTaste ? Math.max(3, 11 - Math.min(totalSignals, 8)) : 0;
-  const preferredTypes = Object.keys(data?.category_weights ?? {});
-
-  return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.shell}>
-        <View style={styles.hero}>
-          <View style={styles.aura} />
-          <View style={styles.profileRow}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{String(profile.data?.username ?? 'G').slice(0, 1).toUpperCase()}</Text>
-            </View>
-            <View style={styles.profileMeta}>
-              <Text style={styles.profileName}>{profile.data?.username ?? 'Profilo personale'}</Text>
-              <Text style={styles.profileStatus}>{profile.data?.onboarding_completed ? 'Identita in evoluzione' : 'Profilo da completare'}</Text>
-            </View>
-          </View>
-          <Text style={styles.kicker}>IDENTITA</Text>
-          <Text style={styles.title}>{hasTaste ? archetype : 'Profilo in costruzione'}</Text>
-          <Text style={styles.copy}>
-            {hasTaste
-              ? 'Il profilo nasce dalle preferenze salvate su Supabase e dalle interazioni registrate nel backend.'
-              : 'Completa onboarding e usa il feed per costruire segnali reali sul tuo profilo Supabase.'}
-          </Text>
-        </View>
-
-        <View style={styles.floatZone}>
-          <Text style={styles.sectionTitle}>Segnali vivi</Text>
-          <View style={styles.signalCloud}>
-            {hasTaste ? signals.slice(0, 6).map((signal, index) => <FloatingSignal key={`${signal}-${index}`} label={signal} index={index} />) : (
-              <View style={styles.emptySignals}>
-                <Text style={styles.body}>Nessun segnale registrato. Completa onboarding e interagisci con il feed.</Text>
-              </View>
-            )}
-          </View>
-        </View>
-
-        <View style={styles.observation}>
-          <Text style={styles.sectionKicker}>Evoluzione</Text>
-          <Text style={styles.observationText}>{hasTaste ? 'Le preferenze sono sincronizzate con Supabase.' : 'Non ci sono ancora abbastanza segnali utente.'}</Text>
-          <Text style={styles.observationMuted}>{hasTaste ? `Categorie attive: ${preferredTypes.join(', ') || 'nessuna categoria salvata'}.` : 'Like, Super e onboarding alimentano questo pannello.'}</Text>
-        </View>
-
-        <View style={styles.rare}>
-          <Text style={styles.rareNumber}>{rareScore}%</Text>
-          <View style={styles.rareCopy}>
-            <Text style={styles.sectionKicker}>Tratto raro</Text>
-            <Text style={styles.body}>{hasTaste ? 'Calcolato dai segnali disponibili nel profilo gusto.' : 'Disponibile dopo le prime interazioni reali.'}</Text>
-          </View>
-        </View>
-
-        <View style={styles.patterns}>
-          <Text style={styles.sectionTitle}>Pattern emotivi</Text>
-          <View style={styles.patternList}>
-            {(hasTaste ? signals : ['Completa onboarding', 'Interagisci con il feed', 'Salva contenuti nel Vault']).map((pattern) => (
-              <View key={pattern} style={styles.pattern}>
-                <Text style={styles.patternDot}>-</Text>
-                <Text style={styles.patternText}>{pattern}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.stats}>
-          <Stat value={`${totalSignals}`} label="segnali gusto" />
-          <Stat value={`${preferredTypes.length}`} label="categorie" />
-          <Stat value={profile.data?.onboarding_completed ? 'Attivo' : 'Setup'} label="stato" />
-        </View>
-
-        <View style={styles.reward}>
-          <Text style={styles.sectionKicker}>Sblocco futuro</Text>
-          <Text style={styles.rewardTitle}>Minimalismo Emotivo</Text>
-          <Text style={styles.body}>Un tratto nascosto apparira quando GAAS avra abbastanza scelte per distinguere desiderio, curiosita e impulso.</Text>
-        </View>
-      </View>
-    </ScrollView>
-  );
-}
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#0F1115' },
-  content: { paddingHorizontal: 18, paddingTop: 34, paddingBottom: 120 },
-  shell: { width: '100%', maxWidth: 520, alignSelf: 'center', gap: 16 },
-  hero: {
-    minHeight: 265,
-    justifyContent: 'flex-end',
-    gap: 12,
-    padding: 20,
-    borderRadius: 14,
-    overflow: 'hidden',
-    backgroundColor: '#111318',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)'
-  },
-  aura: {
-    position: 'absolute',
-    width: 260,
-    height: 260,
-    right: -92,
-    top: -82,
-    borderRadius: 130,
-    backgroundColor: 'rgba(214,255,63,0.18)'
-  },
-  kicker: { color: '#D6FF3F', fontSize: 11, fontWeight: '900', letterSpacing: 0 },
-  title: { color: '#F5F5F5', fontSize: 42, lineHeight: 45, fontWeight: '900', letterSpacing: 0 },
-  copy: { color: '#DADADA', fontSize: 16, lineHeight: 23, fontWeight: '700', maxWidth: 390 },
-  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
-  avatar: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F5F5F5',
-    borderWidth: 2,
-    borderColor: '#D6FF3F'
-  },
-  avatarText: { color: '#0F1115', fontSize: 30, fontWeight: '900' },
-  profileMeta: { gap: 3 },
-  profileName: { color: '#F5F5F5', fontSize: 16, fontWeight: '900' },
-  profileStatus: { color: '#AEB3BA', fontSize: 12, fontWeight: '800' },
-  sectionKicker: { color: '#8F949C', fontSize: 11, fontWeight: '900', textTransform: 'uppercase' },
-  body: { color: '#BFC3CA', fontSize: 14, lineHeight: 21, fontWeight: '700' },
-  floatZone: { gap: 12, paddingTop: 4 },
-  sectionTitle: { color: '#F5F5F5', fontSize: 24, lineHeight: 28, fontWeight: '900' },
-  signalCloud: { minHeight: 136, flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignContent: 'center' },
-  signal: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.07)',
-    borderWidth: 1,
-    borderColor: 'rgba(214,255,63,0.22)'
-  },
-  signalText: { color: '#F5F5F5', fontSize: 13, fontWeight: '900' },
-  emptySignals: { minHeight: 96, justifyContent: 'center', padding: 16, borderRadius: 14, backgroundColor: '#161A20', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  observation: {
-    gap: 9,
-    padding: 18,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.045)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)'
-  },
-  observationText: { color: '#F5F5F5', fontSize: 21, lineHeight: 26, fontWeight: '900' },
-  observationMuted: { color: '#AEB3BA', fontSize: 14, lineHeight: 21, fontWeight: '700' },
-  rare: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 10 },
-  rareNumber: { color: '#D6FF3F', fontSize: 56, lineHeight: 60, fontWeight: '900' },
-  rareCopy: { flex: 1, gap: 5 },
-  patterns: { gap: 12 },
-  patternList: { gap: 9 },
-  pattern: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  patternDot: { color: '#D6FF3F', fontSize: 20, lineHeight: 20 },
-  patternText: { color: '#F5F5F5', fontSize: 15, fontWeight: '800' },
-  social: {
-    gap: 12,
-    padding: 18,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.045)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)'
-  },
-  socialTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  addFriend: {
-    height: 34,
-    borderRadius: 17,
-    paddingHorizontal: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#D6FF3F'
-  },
-  addFriendText: { color: '#0F1115', fontSize: 12, fontWeight: '900' },
-  friendList: { gap: 10 },
-  friend: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
-  friendAvatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#161A20',
-    borderWidth: 1,
-    borderColor: 'rgba(214,255,63,0.25)'
-  },
-  friendInitial: { color: '#D6FF3F', fontSize: 16, fontWeight: '900' },
-  friendInfo: { flex: 1, gap: 2 },
-  friendTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
-  friendName: { color: '#F5F5F5', fontSize: 15, fontWeight: '900' },
-  friendMatch: { color: '#D6FF3F', fontSize: 13, fontWeight: '900' },
-  friendArchetype: { color: '#BFC3CA', fontSize: 12, fontWeight: '900' },
-  friendTrait: { color: '#8F949C', fontSize: 12, fontWeight: '700' },
-  stats: { flexDirection: 'row', gap: 10 },
-  stat: {
-    flex: 1,
-    minHeight: 92,
-    justifyContent: 'center',
-    gap: 4,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: '#161A20'
-  },
-  statValue: { color: '#F5F5F5', fontSize: 23, fontWeight: '900' },
-  statLabel: { color: '#9EA4AD', fontSize: 11, lineHeight: 15, fontWeight: '900', textTransform: 'uppercase' },
-  reward: {
-    gap: 8,
-    padding: 18,
-    borderRadius: 14,
-    backgroundColor: '#111318',
-    borderWidth: 1,
-    borderColor: 'rgba(214,255,63,0.18)'
-  },
-  rewardTitle: { color: '#F5F5F5', fontSize: 26, lineHeight: 30, fontWeight: '900' }
-});
-

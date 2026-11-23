@@ -1,6 +1,8 @@
 # Dependencies
 node_modules/
 frontend/node_modules/
+.venv*/
+venv/
 __pycache__/
 *.py[cod]
 
@@ -18,8 +20,15 @@ frontend/.expo/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+*.key
+*private-key*.pem
+gaas-phone-local-cert.pem
 
 # Build outputs
 dist/
 build/
 coverage/
+
+# Controlled ingestion checkpoints and Supabase CLI cache
+gaas-tmdb-checkpoint*.json*
+backend/supabase/.temp/

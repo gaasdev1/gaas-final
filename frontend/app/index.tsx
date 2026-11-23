@@ -3,16 +3,20 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowRight, Sparkles } from 'lucide-react-native';
+import { AuthGate } from '@/components/AuthGate';
+import { betaCategories } from '@/config/categories';
 
 const examples = [
   'Voglio qualcosa di oscuro ma intelligente.',
   'Mi serve un film che tenga la tensione.',
   'Qualcosa di emotivo ma non deprimente.',
-  'Anime con energia solitaria e bellissima.',
-  'Un libro che sembri spazio e sopravvivenza.'
+  'Una serie TV di mistero da iniziare.',
+  'Un film di spazio e sopravvivenza.'
 ];
 
-export default function Splash() {
+export default function Entry() { return <AuthGate mode="guest"><Splash /></AuthGate>; }
+
+function Splash() {
   const [exampleIndex, setExampleIndex] = useState(0);
   const fade = useRef(new Animated.Value(1)).current;
 
@@ -44,7 +48,7 @@ export default function Splash() {
         <View style={styles.hero}>
           <Text style={styles.title}>Smetti di scorrere.{'\n'}Inizia a scegliere.</Text>
           <Text style={styles.copy}>
-            GAAS capisce il tuo gusto e il mood del momento. Poi ti dice cosa guardare, leggere, giocare o ascoltare, e perche.
+            Scopri Film e Serie TV a partire dal tuo gusto e dal mood del momento.
           </Text>
           <Animated.View style={[styles.intentBubble, { opacity: fade }]}>
             <Text style={styles.intentLabel}>stasera potresti scrivere</Text>
@@ -53,6 +57,9 @@ export default function Splash() {
         </View>
 
         <View style={styles.bottom}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {betaCategories.map(entry => <Text key={entry.key} accessibilityLabel={entry.enabled ? entry.label : `${entry.label}: In arrivo`} accessibilityState={{ disabled: !entry.enabled }} style={[styles.promise, !entry.enabled && { opacity: 0.5 }]}>{entry.label}{entry.enabled ? '' : ' · In arrivo'}</Text>)}
+          </View>
           <View style={styles.promiseRow}>
             <Text style={styles.promise}>mood</Text>
             <Text style={styles.promiseDot}>/</Text>
@@ -60,9 +67,9 @@ export default function Splash() {
             <Text style={styles.promiseDot}>/</Text>
             <Text style={styles.promise}>Top 3</Text>
           </View>
-          <Link href="/login" asChild>
+          <Link href="/login?mode=register" asChild>
             <Pressable style={styles.cta}>
-              <Text style={styles.ctaText}>Trova la mia prossima scelta</Text>
+              <Text style={styles.ctaText}>Crea il tuo account</Text>
               <ArrowRight color="#0F1115" size={18} />
             </Pressable>
           </Link>

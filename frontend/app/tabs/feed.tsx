@@ -1,14 +1,34 @@
+import {resultAvailable} from '@/services/guided-state';
+import {DiscoverHeader,ChatInvitation,ProposalsLink} from '@/components/DiscoverChrome';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {DecisionActions} from '@/components/DecisionActions';
+import {MatchSelection} from '@/components/MatchSelection';
+import {uiStyles as mobile} from '@/components/MobileUI';
+import {recordUIEvent,entryControlsReady} from '@/services/diagnostics';
+import {theme as ui} from '@/config/theme';
+import {DiscoveryChat} from '@/components/DiscoveryChat';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Heart, MessageCircle, RotateCcw, Sparkles, X } from 'lucide-react-native';
-import { ActivityIndicator, Animated, Easing, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ContentCard } from '@/components/ContentCard';
-import { api } from '@/services/api';
+import { Heart, MessageCircle, RotateCcw, Sparkles, X,User, Bookmark, Eye, HelpCircle, ChevronDown } from 'lucide-react-native';
+import { ActivityIndicator, AccessibilityInfo, Animated, Easing, PanResponder, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import {useGuided} from '@/services/guided';
+import {decisionQueue,useDecisionQueue} from '@/services/decision-sync';
+import {DecisionQueueNotice} from '@/components/DecisionQueueNotice';
+import {AuthGate,useAuthState} from '@/components/AuthGate';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {DiscoverCard as ContentCard,DiscoverDetails as ContentDetails} from '@/components/DiscoverCard';
+import {visual as v,genreLabel} from '@/config/visual';
+import { api,authSession } from '@/services/api';
+import {runFeedProbe} from '@/tests/feed-probe';
+import { assertDecisionSaved, decisionSaveFailure } from '@/services/decision-save';
 import { Content, ContentType } from '@/types/content';
+import { betaCategories, canonicalCategory, normalizeCategory, categoryLabel } from '@/config/categories';
+import { useDiscovery,newRequestId } from '@/services/discovery';
+import { DiscoveryFilters,intentSummary } from '@/components/DiscoveryFilters';
 
-const DECISION_TARGET = 10;
+const DECISION_TAP_GUARD_MS = 500;
 const PROFILE_IMAGE = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&h=200&fit=crop&crop=faces';
 
 const intentDictionary = [
@@ -21,15 +41,6 @@ const intentDictionary = [
   { keys: ['filosofico', 'profondo', 'esistenziale', 'pensare', 'strano'], signals: ['intelligente', 'denso', 'strano', 'fantascienza', 'identita'], cluster: 'Tensione esistenziale' },
   { keys: ['romantico', 'amore', 'romance', 'sentimentale'], signals: ['romance', 'emotivo', 'caldo', 'glamour', 'intimo'], cluster: 'Magnetismo emotivo' },
   { keys: ['fantasy', 'magia', 'mito', 'epico'], signals: ['fantasy', 'mitologia', 'magia', 'epico', 'trasformazione'], cluster: 'Mito e meraviglia' }
-];
-
-const categories: Array<{ key: ContentType; label: string }> = [
-  { key: 'movie', label: 'Film' },
-  { key: 'tv', label: 'Serie' },
-  { key: 'anime', label: 'Anime' },
-  { key: 'game', label: 'Giochi' },
-  { key: 'book', label: 'Libri' },
-  { key: 'podcast', label: 'Podcast' }
 ];
 
 type Decision = {
@@ -51,6 +62,8 @@ type Top3Result = {
   reason: string;
   matched_signals: string[];
   rank_type: string;
+  confidence_score?: number;
+  match_level?: string;
 };
 
 type InteractionResult = {
@@ -61,7 +74,24 @@ type InteractionResult = {
   top_3: Top3Result[];
 };
 
+type SwipeResult = {
+  interaction_saved: boolean;
+  taste_updated: boolean;
+  compatibility_score: number;
+  should_trigger_match: boolean;
+  match_type: 'NONE' | 'LIKE_MATCH' | 'SUPER_LIKE_MATCH';
+  vault_updated: boolean;
+  remaining_super_likes: number;
+  profile_update: { added_tags: string[]; removed_or_penalized_tags: string[] };
+};
+
 type GestureChoice = 'left' | 'right' | 'superlike';
+type SaveAttempt = {
+  item: Content;
+  scope: number;
+  phase: 'saving' | 'error' | 'uncertain';
+  message: string;
+};
 type MatchKind = 'like' | 'super';
 type MatchState = {
   kind: MatchKind;
@@ -79,6 +109,7 @@ type IntentSession = {
   energy: string[];
   boost_tags: string[];
   exclude_tags: string[];
+  mainstream_level?: string;
 };
 type AiIntentChatOut = {
   provider: string;
@@ -163,12 +194,7 @@ function matchReason(item: Content, decisions: Decision[]) {
 }
 
 function platformHints(item: Content) {
-  if (item.content_type === 'movie' || item.content_type === 'tv') return ['JustWatch', 'Prime Video', 'Apple TV'];
-  if (item.content_type === 'anime' || item.content_type === 'manga') return ['Crunchyroll', 'Netflix', 'AniList'];
-  if (item.content_type === 'game') return ['Steam', 'PlayStation', 'Xbox'];
-  if (item.content_type === 'book') return ['Google Books', 'Open Library', 'Kindle'];
-  if (item.content_type === 'podcast') return ['Spotify', 'Apple Podcasts', 'YouTube'];
-  return [item.source];
+  return [...new Set((item.availability??[]).map(offer=>offer.name))];
 }
 
 function sourceUrl(item: Content) {
@@ -181,9 +207,32 @@ function matchMicrocopy(item: Content, type: MatchKind) {
   return `The system detected high emotional affinity with ${signal}.`;
 }
 
-export default function Feed() {
+export default function Feed() {return <AuthGate mode="authenticated"><FeedContent/></AuthGate>;}
+
+function FeedContent() {
+  const {width:windowWidth,fontScale}=useWindowDimensions();
+  const [cardViewportHeight,setCardViewportHeight]=useState<number>();
+  const [discoverHeaderHeight,setDiscoverHeaderHeight]=useState(0);
   const client = useQueryClient();
-  const [category, setCategory] = useState<ContentType>('book');
+  const params = useLocalSearchParams<{ category?: string }>();
+  const mirroredCategory=useRef(normalizeCategory(params.category));
+  const initialCategory=useRef(params.category ? normalizeCategory(params.category) as 'movie'|'tv':undefined);
+  const discovery=useDiscovery(initialCategory.current);
+  const queue=useDecisionQueue();const auth=useAuthState();
+  const optimistic=!!discovery.config?.guided_ready;
+  const guided=useGuided(discovery.state,optimistic,discovery.initialSession);const guidedLive=useRef(guided);guidedLive.current=guided;
+  const optimisticSeen=useRef(new Set<string>());const gestureCard=useRef<string>();
+  const cardPan=useRef(new Animated.Value(0)).current;
+  const startupTime=useRef(performance.now());const measuredFirst=useRef(false);
+  const [actionGuide,setActionGuide]=useState(false);
+  const draftOwner=auth.profile?.id;const draftEdited=useRef(false);
+  useEffect(()=>{let active=true;setActionGuide(false);if(draftOwner)void AsyncStorage.getItem('gaas_actions_v1:'+draftOwner).then(value=>{if(active)setActionGuide(value!=='seen');});return()=>{active=false;};},[draftOwner]);
+  const discoveryLive=useRef(discovery);discoveryLive.current=discovery;
+  const visited=useRef(false);
+  const [filtersOpen,setFiltersOpen]=useState(false);
+  const [browsed,setBrowsed]=useState<string[]>([]);
+  const [category, setCategory] = useState<ContentType>(() => normalizeCategory(params.category));
+  const [sessionError, setSessionError] = useState(false);
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [session, setSession] = useState<DecisionSession>();
   const [backendTop3, setBackendTop3] = useState<Top3Result[]>([]);
@@ -199,10 +248,24 @@ export default function Feed() {
   const [activeIntent, setActiveIntent] = useState<IntentSession>();
   const [matchState, setMatchState] = useState<MatchState>();
   const [heldAnalysis, setHeldAnalysis] = useState<Content>();
+  const [selectedChatCard,setSelectedChatCard]=useState<Content>();
+  const [ratingCard,setRatingCard]=useState<Content>();const [axisBusy,setAxisBusy]=useState(false);const axisLock=useRef(false);const [localNotice,setLocalNotice]=useState('');const [reasonCard,setReasonCard]=useState('');
+  useEffect(()=>{if(localNotice!=='Salvato nel Vault')return;const timer=setTimeout(()=>setLocalNotice(''),3000);return()=>clearTimeout(timer);},[localNotice]);
   const [premiumPrompt, setPremiumPrompt] = useState(false);
   const [resultTransition, setResultTransition] = useState(false);
+  const [saveAttempt, setSaveAttempt] = useState<SaveAttempt>();
+  const [savePending, setSavePending] = useState(false);
+  const saveInFlight = useRef(false);
+  const lastDecisionPress = useRef(0);
+  const saveScope = useRef(0);
+  const focused = useRef(false);
+  const mounted = useRef(true);
+  const unresolvedDecisions = useRef(new Set<string>());
   const viewedAt = useRef(Date.now());
+  const readyOpacity=useRef(new Animated.Value(1)).current;const previousReady=useRef<{id?:string;status?:string}>({});
   const matchOpacity = useRef(new Animated.Value(0)).current;
+  const reducedMotion=useRef(false);const [reduceMotion,setReduceMotion]=useState(false);
+  useEffect(()=>{void AccessibilityInfo.isReduceMotionEnabled().then(value=>{reducedMotion.current=value;setReduceMotion(value);});const listener=AccessibilityInfo.addEventListener('reduceMotionChanged',value=>{reducedMotion.current=value;setReduceMotion(value);});return()=>listener.remove();},[]);
   const matchScale = useRef(new Animated.Value(0.9)).current;
   const matchGlow = useRef(new Animated.Value(0)).current;
   const cardOpacity = useRef(new Animated.Value(1)).current;
@@ -214,73 +277,142 @@ export default function Feed() {
   const interpretedIntent = useMemo(() => interpretIntent(intentSession), [intentSession]);
 
   useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  const invalidateSaveScope = useCallback(() => {
+    saveScope.current += 1;
+    actionLocked.current = false;
+    if (mounted.current) setSaveAttempt(undefined);
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    if(visited.current&&discoveryLive.current.ready){void discoveryLive.current.reload();void guidedLive.current.reload();}
+    visited.current=true;
+    return () => {
+      focused.current = false;
+      invalidateSaveScope();
+    };
+  }, [invalidateSaveScope]));
+
+  useEffect(() => {
+    if(!discovery.booted||discovery.ready)return;
     let active = true;
     async function createSession() {
-      const { data } = await api.post<DecisionSession>('/sessions', { category, target_decisions: DECISION_TARGET });
-      if (active) setSession(data);
+      setSessionError(false);
+      try {
+        const { data } = await api.post<DecisionSession>('/sessions', { category, feed_revision:discovery.state?.feed_revision });
+        if (active) setSession(data);
+      } catch { if (active) setSessionError(true); }
     }
     createSession();
     return () => {
       active = false;
     };
-  }, [category]);
+  }, [category,discovery.booted,discovery.ready]);
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['decision-feed', category, session?.id, activeIntent?.id],
     queryFn: async () => {
-      const response = await api.get<Content[]>('/feed', { params: { category, session_id: session?.id, intent_session_id: activeIntent?.id } });
+      const response = await api.get<Content[]>('/feed', {
+        params: {
+          category,
+          session_id: session?.id,
+          intent_session_id: activeIntent?.id,
+          boost_tags: activeIntent?.boost_tags?.join(','),
+          exclude_tags: activeIntent?.exclude_tags?.join(','),
+          mainstream_level: activeIntent?.mainstream_level ?? 'mixed'
+        }
+      });
       return response.data;
     },
     staleTime: 1000 * 60 * 10
+    ,enabled:discovery.booted&&!discovery.ready
   });
 
   const pool = useMemo(() => {
     const seen = new Set<string>();
-    return (data ?? []).filter((entry) => {
-      const key = `${entry.content_type}:${entry.title.toLowerCase()}`;
+    return (discovery.ready?discovery.items:(data ?? [])).filter((entry) => {
+      const key = entry.id;
       if (entry.content_type !== category || seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-  }, [category, data]);
-  const decidedIds = useMemo(() => new Set(decisions.map((entry) => entry.item.id)), [decisions]);
+  }, [category, data,discovery.ready,discovery.items]);
+  const decidedIds = useMemo(() => new Set([...decisions.map((entry) => entry.item.id),...browsed,...queue.records.map(record=>record.content_id)]), [decisions,browsed,queue.records]);
   const rankedPool = useMemo(() => {
-    if (!interpretedIntent.active) return pool;
+    if (discovery.ready||!interpretedIntent.active) return pool;
     return [...pool].sort((a, b) => {
       const intentDelta = scoreIntent(b, interpretedIntent.signals) - scoreIntent(a, interpretedIntent.signals);
       if (intentDelta !== 0) return intentDelta;
       return (b.popularity ?? 0) - (a.popularity ?? 0);
     });
   }, [pool, interpretedIntent]);
-  const item = rankedPool.find((entry) => !decidedIds.has(entry.id));
-  const localTopMatches = useMemo(
-    () =>
-      [...decisions]
-        .sort(
-          (a, b) =>
-            compatibility(b.item, decisions) +
-            scoreIntent(b.item, interpretedIntent.signals) -
-            (compatibility(a.item, decisions) + scoreIntent(a.item, interpretedIntent.signals))
-        )
-        .slice(0, 3),
-    [decisions, interpretedIntent.signals]
-  );
-  const topMatches = backendTop3.length
-    ? backendTop3.map((entry) => ({ item: entry.content, score: Math.round(entry.score), reason: entry.reason, rankType: entry.rank_type }))
-    : localTopMatches.map(({ item }) => ({ item, score: compatibility(item, decisions), reason: matchReason(item, decisions), rankType: 'local' }));
+  const currentAttempt = saveAttempt?.scope === saveScope.current ? saveAttempt : undefined;
+  // A background Feed refresh can already exclude the card after LONG_VIEW.
+  // Keep the attempted card visible until the explicit swipe is confirmed.
+  const item = currentAttempt?.item ?? rankedPool.find((entry) => !decidedIds.has(entry.id));
+  const chatContext=selectedChatCard??(showResults?undefined:item);
+  const uncertainDecision = !!item && !savePending && unresolvedDecisions.current.has(item.id);
+  const actionsDisabled = !optimistic || axisBusy || (optimistic ? queue.loading||!!queue.error||!guided.session||guided.busy||!['ACTIVE','READY'].includes(guided.session.status)||queue.records.length>=24||queue.account!==auth.profile?.id||resultTransition||discovery.busy : savePending || uncertainDecision || resultTransition);
+  const cardIsLoading = (discovery.ready?(discovery.loading&&pool.length===0):(!discovery.booted||isLoading)) && !currentAttempt;
+  const saveMessage = currentAttempt?.message ?? (savePending
+    ? 'Una scelta precedente è ancora in salvataggio…'
+    : uncertainDecision ? decisionSaveFailure(undefined, true).message : undefined);
+  const topMatches = optimistic ? (guided.session?.final_items??[]).map(content=>({item:content,score:0,confidence:0,rankType:'session',reason:guided.session?.chosen_content_id===content.id?'Titolo scelto e confermato in questa sessione.':((content as any).affinity?.reasons??['Proposta conforme ai criteri']).join(' · ')})) : backendTop3.map((entry) => ({
+    item: entry.content,
+    score: Math.round(entry.score),
+    reason: entry.reason,
+    rankType: entry.rank_type,
+    confidence: Math.round(entry.confidence_score ?? entry.content.confidence_score ?? 0)
+  }));
+
+  useEffect(()=>{const visible=showResults?topMatches[0]?.item:!actionsDisabled?item:undefined;
+    if(visible&&!cardIsLoading)entryControlsReady(visible.id);
+  },[showResults,topMatches[0]?.item.id,item?.id,actionsDisabled,cardIsLoading]);
 
   useEffect(() => {
     viewedAt.current = Date.now();
+    cardPan.setValue(0);
     cardOpacity.setValue(1);
     cardScale.setValue(1);
     cardLift.setValue(0);
     const next = rankedPool.find((entry) => entry.id !== item?.id && !decidedIds.has(entry.id));
-    const image = next?.banner_url || next?.image_url;
+    const image = next?.image_url || next?.banner_url;
     if (image) Image.prefetch(image);
   }, [item?.id, rankedPool, decidedIds, cardOpacity, cardScale, cardLift]);
 
+  useEffect(()=>{
+    if(item&&!measuredFirst.current){measuredFirst.current=true;requestAnimationFrame(()=>console.info('GAAS_UI first_card_ms',Math.round(performance.now()-startupTime.current)));}
+  },[item?.id]);
+  useEffect(()=>{if(optimistic&&guided.session?.status==='CHOSEN'&&!guided.pending.length)setShowResults(true);},[guided.session,guided.pending.length,optimistic]);
+  useEffect(()=>{const current=guided.session;if(!current||guided.pending.length)return;if(previousReady.current.id===current.id&&previousReady.current.status==='ACTIVE'&&current.status==='READY'){readyOpacity.setValue(reducedMotion.current?1:0);Animated.timing(readyOpacity,{toValue:1,duration:reducedMotion.current?0:180,useNativeDriver:true}).start();}previousReady.current={id:current.id,status:current.status};},[guided.session?.status,guided.pending.length,guided.session?.id]);
+  useEffect(()=>{const result=queue.lastReceipt;if(result?.remaining_super_likes!==undefined)discovery.updateSuperQuota(result.remaining_super_likes);},[queue.lastReceipt]);
+  useEffect(()=>{let active=true;draftEdited.current=false;if(draftOwner)void AsyncStorage.getItem('gaas_chat_draft:'+draftOwner).then(value=>{if(active&&!draftEdited.current&&value)setAiDraft(value);});return()=>{active=false;};},[draftOwner]);
+  function changeDraft(value:string){draftEdited.current=true;setAiDraft(value);if(draftOwner)void AsyncStorage.setItem('gaas_chat_draft:'+draftOwner,value);}
+  const swipeLive=useRef(swipe);swipeLive.current=swipe;const currentCard=useRef(item?.id);currentCard.current=item?.id;
+  const pan=useMemo(()=>PanResponder.create({
+    onMoveShouldSetPanResponderCapture:(_,g)=>!actionsDisabled&&Math.abs(g.dx)>12&&Math.abs(g.dx)>Math.abs(g.dy)*1.4,
+    onMoveShouldSetPanResponder:(_,g)=>!actionsDisabled&&Math.abs(g.dx)>12&&Math.abs(g.dx)>Math.abs(g.dy)*1.4,
+    onPanResponderTerminationRequest:()=>false,
+    onPanResponderGrant:()=>{gestureCard.current=currentCard.current;},
+    onPanResponderMove:(_,g)=>{cardPan.setValue(g.dx);},
+    onPanResponderRelease:(_,g)=>{if(Math.abs(g.dx)>=80&&gestureCard.current===currentCard.current){void swipeLive.current(g.dx>0?'right':'left');}if(reducedMotion.current)cardPan.setValue(0);else Animated.spring(cardPan,{toValue:0,useNativeDriver:true}).start();},
+    onPanResponderTerminate:()=>{if(reducedMotion.current)cardPan.setValue(0);else Animated.spring(cardPan,{toValue:0,useNativeDriver:true}).start();}
+  }),[actionsDisabled]);
+
+  useEffect(()=>{const state=discovery.state;const owner=auth.profile?.id;
+    if(process.env.EXPO_PUBLIC_GAAS_FEED_PROBE==='1'&&state&&owner&&item){void runFeedProbe(api,state.intent.category,state.feed_revision,owner,()=>authSession.getState().profile?.id===owner&&discoveryLive.current.state?.feed_revision===state.feed_revision).catch(()=>console.info('GAAS_BENCH aborted_without_replay'));}
+  },[discovery.state?.feed_revision,item?.id,auth.profile?.id]);
   function resetSession(nextCategory = category) {
-    setCategory(nextCategory);
+    const available = normalizeCategory(nextCategory);
+    if(discovery.ready&&discovery.state?.intent.category===available)return;
+    invalidateSaveScope();
+    if(discovery.ready&&discovery.state){void discovery.updateIntent({...discovery.state.intent,category:available as 'movie'|'tv'});return;}
+    setCategory(available);
+    router.setParams({ category: available });
     setDecisions([]);
     setSession(undefined);
     setBackendTop3([]);
@@ -290,13 +422,29 @@ export default function Feed() {
     setActiveIntent(undefined);
   }
 
+  useEffect(() => {
+    const next = normalizeCategory(params.category);
+    if(next===mirroredCategory.current)return;
+    mirroredCategory.current=next;
+    if (next !== category) resetSession(next);
+  }, [params.category]);
+
+  useEffect(()=>{
+    if(!discovery.state)return;
+    invalidateSaveScope();mirroredCategory.current=discovery.state.intent.category;setCategory(discovery.state.intent.category);router.setParams({category:discovery.state.intent.category});
+    setBrowsed([]);setDecisions([]);optimisticSeen.current.clear();setSelectedChatCard(undefined);setShowResults(false);
+  },[discovery.state?.feed_revision]);
+  useEffect(()=>{if(discovery.ready&&pool.filter(entry=>!decidedIds.has(entry.id)).length<=5&&discovery.page?.next_offset!==null)void discovery.more();},[pool.length,decidedIds.size,discovery.page?.next_offset]);
+
   function submitIntent() {
     const value = intentDraft.trim();
     if (!value) return;
+    invalidateSaveScope();
     setIntentSession(value);
   }
 
   function clearIntent() {
+    invalidateSaveScope();
     setIntentDraft('');
     setIntentSession('');
     setActiveIntent(undefined);
@@ -306,26 +454,14 @@ export default function Feed() {
   async function sendAiMessage(text = aiDraft) {
     const message = text.trim();
     if (!message || aiLoading) return;
-    const nextHistory = [...aiMessages, { role: 'user' as const, content: message }];
-    setAiMessages(nextHistory);
-    setAiDraft('');
+    if(!discovery.ready)return;
     setAiLoading(true);
-    try {
-      const { data: result } = await api.post<AiIntentChatOut>('/ai/intent/chat', { message, history: aiMessages });
-      setAiMessages([...nextHistory, { role: 'assistant', content: result.assistant_message }]);
-      setAiQuestions(result.questions ?? []);
-      setAiSummary(result.intent.user_intent_summary);
-      if (result.ready_to_start && result.intent_session) {
-        setActiveIntent(result.intent_session);
-        setIntentSession(result.intent.session_title);
-        setCategory(result.intent_session.category);
-      }
-    } finally {
-      setAiLoading(false);
-    }
+    try{const ok=await discovery.chat(message,chatContext?.id,showResults?topMatches.slice(0,3).map(entry=>entry.item.id):pool.filter(entry=>!decidedIds.has(entry.id)).slice(0,5).map(entry=>entry.id));if(ok)changeDraft('');}
+    finally{setAiLoading(false);}
   }
 
   function startIntentSession() {
+    invalidateSaveScope();
     setAiOpen(false);
     setDecisions([]);
     setShowResults(false);
@@ -333,19 +469,34 @@ export default function Feed() {
     client.invalidateQueries({ queryKey: ['decision-feed'] });
   }
 
-  async function recordInteraction(current: Content, interactionType: 'LIKE' | 'DISLIKE' | 'SAVE' | 'CLICK_PLATFORM' | 'LONG_VIEW') {
+  async function recordInteraction(current: Content, interactionType: 'LIKE' | 'DISLIKE' | 'SAVE' | 'CLICK_PLATFORM' | 'LONG_VIEW', canApply = () => true) {
     const { data: result } = await api.post<InteractionResult>('/interaction', {
       content_id: current.id,
       interaction_type: interactionType,
       session_id: session?.id,
       watch_time: Math.round((Date.now() - viewedAt.current) / 1000)
     });
-    if (result.top_3?.length) setBackendTop3(result.top_3);
+    if (result.top_3?.length && canApply()) setBackendTop3(result.top_3);
     return result;
   }
 
+  async function recordSwipe(current: Content, swipeType: GestureChoice | 'unseen') {
+    const { data: result } = await api.post<SwipeResult>('/swipes', {
+      content_id: current.id,
+      swipe_type: swipeType,request_id:newRequestId(),expected_version:current.decision_version??0
+    });
+    return result;
+  }
+
+  async function loadTop3(canApply = () => true) {
+    if (!session?.id) return [];
+    const { data: result } = await api.get<{ top_3: Top3Result[] }>(`/top3/${session.id}`);
+    if (canApply()) setBackendTop3(result.top_3 ?? []);
+    return result.top_3 ?? [];
+  }
+
   async function trackPlatformClick() {
-    if (!item) return;
+    if (!item || saveInFlight.current || unresolvedDecisions.current.has(item.id)) return;
     await recordInteraction(item, 'CLICK_PLATFORM');
   }
 
@@ -400,25 +551,47 @@ export default function Feed() {
     resultScale.setValue(0.96);
     Animated.sequence([
       Animated.parallel([
-        Animated.timing(resultOpacity, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        Animated.timing(resultOpacity, { toValue: 1, duration: reducedMotion.current?0:260, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
         Animated.spring(resultScale, { toValue: 1, friction: 8, tension: 72, useNativeDriver: true })
       ]),
       Animated.delay(520),
-      Animated.timing(resultOpacity, { toValue: 0, duration: 260, easing: Easing.in(Easing.cubic), useNativeDriver: true })
+      Animated.timing(resultOpacity, { toValue: 0, duration: reducedMotion.current?0:260, easing: Easing.in(Easing.cubic), useNativeDriver: true })
     ]).start(() => {
       setResultTransition(false);
       onDone();
     });
   }
 
-  function swipe(type: GestureChoice) {
+  async function bookmark(card:Content){if(axisLock.current)return;axisLock.current=true;setAxisBusy(true);try{const r=await api.post('/favorites/'+card.id);if(r.data.ok!==true)throw Error();setLocalNotice('Salvato nel Vault');}catch{setLocalNotice('Conferma non ricevuta: controlla il Vault prima di riprovare.');}finally{axisLock.current=false;setAxisBusy(false);}}
+  async function markSeen(card:Content){if(axisLock.current)return;axisLock.current=true;setAxisBusy(true);try{const r=await api.post('/swipes/consumption',{content_id:card.id,consumed:true,request_id:newRequestId()});if(r.data.consumption_saved!==true)throw Error();setRatingCard(undefined);setLocalNotice('Segnato come già visto. Nessun giudizio e nessun salvataggio automatico.');await discovery.reload();await guided.reload();}catch{setLocalNotice('Conferma non ricevuta: rileggi lo stato prima di riprovare.');}finally{axisLock.current=false;setAxisBusy(false);}}
+  async function rateCard(card:Content,kind:'watched_liked'|'watched_disliked'){if(axisLock.current)return;axisLock.current=true;setAxisBusy(true);try{const r=await api.post('/swipes',{content_id:card.id,swipe_type:'right',decision_kind:kind,expected_version:card.decision_version??0,request_id:newRequestId()});if(r.data.interaction_saved!==true)throw Error();setRatingCard(undefined);setLocalNotice('Giudizio confermato; il titolo risulta già visto.');await discovery.reload();}catch{setLocalNotice('Conferma non ricevuta: rileggi il profilo prima di riprovare il giudizio.');}finally{axisLock.current=false;setAxisBusy(false);}}
+  async function swipe(type: GestureChoice) {
     const current = item;
-    if (!current || actionLocked.current) return;
-    if (type === 'superlike' && decisions.filter((entry) => entry.choice === 'superlike').length >= 2) {
+    if(optimistic){
+      if(!current||actionsDisabled||!guided.session||!focused.current||optimisticSeen.current.has(current.id))return;
+      if(type==='superlike'&&(discovery.config?.remaining_super_likes??0)<=queue.records.filter(r=>r.swipe_type==='superlike').length){setPremiumPrompt(true);return;}
+      const scope=saveScope.current;const started=performance.now();optimisticSeen.current.add(current.id);
+      const accepted=await decisionQueue.enqueue({request_id:newRequestId(),content_id:current.id,session_id:guided.session.id,swipe_type:type,expected_version:current.decision_version??0,expected_catalog_updated_at:current.catalog_updated_at,title:current.title},guided.session.decision_count);
+      if(!accepted){optimisticSeen.current.delete(current.id);return;}
+      if(Platform.OS!=='web')void Haptics.selectionAsync().catch(()=>{});
+      if(mounted.current&&focused.current&&scope===saveScope.current){recordUIEvent('decision_pending',{local_queue:queue.records.length+1});setDecisions(previous=>[...previous,{item:current,choice:type}]);requestAnimationFrame(()=>console.info('GAAS_UI decision_feedback_ms',Math.round(performance.now()-started)));}
+      return;
+    }
+    if (!current || !focused.current || saveInFlight.current || actionLocked.current || unresolvedDecisions.current.has(current.id)
+      || Date.now() - lastDecisionPress.current < DECISION_TAP_GUARD_MS) return;
+    if (type === 'superlike' && discovery.config?.remaining_super_likes===0) {
       setPremiumPrompt(true);
       return;
     }
-    actionLocked.current = true;
+    // The ref closes the same-render double-click window before React updates.
+    // Also absorb the second tap when the first response was nearly immediate.
+    lastDecisionPress.current = Date.now();
+    saveInFlight.current = true;
+    setSavePending(true);
+    unresolvedDecisions.current.add(current.id);
+    const scope = saveScope.current;
+    const canApply = () => mounted.current && focused.current && saveScope.current === scope;
+    setSaveAttempt({ item: current, scope, phase: 'saving', message: 'Salvataggio in corso…' });
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(type === 'superlike' ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Light);
       if (type === 'superlike') {
@@ -428,210 +601,134 @@ export default function Feed() {
       }
     }
 
-    const viewSeconds = Math.round((Date.now() - viewedAt.current) / 1000);
-    const next = [...decisions, { item: current, choice: type }];
-    setDecisions(next);
-    actionLocked.current = false;
-    if (next.length >= DECISION_TARGET) {
-      actionLocked.current = true;
-      showResultAnimation(() => {
-        setShowResults(true);
-        actionLocked.current = false;
-      });
+    let earlierWritePossible = false;
+    let result: SwipeResult;
+    try {
+      // An explicit choice sends one decision. LONG_VIEW is an observation,
+      // never a second taste/decision write preceding this request.
+      result = await recordSwipe(current, type);
+      assertDecisionSaved(result);
+      // If this screen was abandoned, do not offer that stale card for another
+      // send on return. A reload/re-read must reconcile it first.
+      if (canApply()) unresolvedDecisions.current.delete(current.id);
+    } catch (error) {
+      const failure = decisionSaveFailure(error, earlierWritePossible);
+      if (!failure.uncertain) unresolvedDecisions.current.delete(current.id);
+      if (canApply()) setSaveAttempt({ item: current, scope, phase: failure.uncertain ? 'uncertain' : 'error', message: failure.message });
+      return;
+    } finally {
+      saveInFlight.current = false;
+      if (mounted.current) setSavePending(false);
     }
 
-    const interactionType = type === 'left' ? 'DISLIKE' : type === 'right' ? 'LIKE' : 'SAVE';
-    void (async () => {
-      if (viewSeconds >= 8) await recordInteraction(current, 'LONG_VIEW');
-      const result = await recordInteraction(current, interactionType);
-      if (type !== 'left') client.invalidateQueries({ queryKey: ['favorites'] });
-      client.invalidateQueries({ queryKey: ['decision-feed', category, session?.id, activeIntent?.id] });
-      if (result?.session_completed) setBackendTop3(result.top_3 ?? []);
-    })();
+    // Responses for a category or screen that was abandoned never advance it.
+    if (!canApply()) return;
+    if(discovery.ready)discovery.updateSuperQuota(result.remaining_super_likes);
+    const next = [...decisions, { item: current, choice: type }];
+    setDecisions(next);
+    setSaveAttempt(undefined);
+    if (result.should_trigger_match) showMatchAnimation(current, result.match_type === 'SUPER_LIKE_MATCH' ? 'super' : 'like');
+    // These reads follow a confirmed write; their failure must not label it unsaved.
+    if (result.vault_updated) void client.invalidateQueries({ queryKey: ['favorites'] }).catch(() => {});
+    void client.invalidateQueries({ queryKey: ['decision-feed', category, session?.id, activeIntent?.id] }).catch(() => {});
   }
 
+  const syncNotice=<DecisionQueueNotice status={optimistic&&guided.session&&!showResults&&resultAvailable(guided.session,discovery.state?.feed_revision)&&<ProposalsLink available busy={guided.busy} onPress={()=>setShowResults(true)}/>} compact session={guided.session} revision={discovery.state?.feed_revision} onReadSession={guided.session?guided.reload:undefined} onRestore={id=>{optimisticSeen.current.delete(id);setDecisions(previous=>previous.filter(entry=>entry.item.id!==id));setBrowsed(previous=>previous.filter(value=>value!==id));void discovery.reload();}}/>;
   return (
-    <View style={styles.screen}>
-      <View style={styles.shell}>
-        <View style={styles.header}>
-          <View style={styles.headerCopy}>
-            <Text style={styles.claim}>Ora sai cosa fare.</Text>
-            <Pressable style={styles.profileButton} onPress={() => router.push('/tabs/profile')}>
-              <Image source={{ uri: PROFILE_IMAGE }} style={styles.profileImage} />
-            </Pressable>
+    <SafeAreaView edges={['top','left','right']} style={styles.screen}>
+      <View testID="feed-live-fix" style={{flex:1,minHeight:0,width:'100%',maxWidth:440,alignSelf:'center'}}><ScrollView showsVerticalScrollIndicator={false} style={{flex:1,minHeight:0}} onLayout={event=>setCardViewportHeight(Math.round(event.nativeEvent.layout.height))} contentContainerStyle={[styles.shell,{maxWidth:440}]}><View onLayout={event=>setDiscoverHeaderHeight(Math.round(event.nativeEvent.layout.height))} style={{flexShrink:0}}>
+        <DiscoverHeader category={category} onCategory={key=>resetSession(normalizeCategory(key))} onHelp={()=>setActionGuide(true)}/>
+
+        <View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap"}}>{discovery.state&&<Pressable accessibilityRole="button" accessibilityLabel="Vedi criteri della ricerca" onPress={()=>setFiltersOpen(true)} style={{flex:1,minWidth:140,minHeight:44,paddingHorizontal:18,flexDirection:'row',alignItems:'center',gap:8}}><Text numberOfLines={1} style={{flex:1,fontFamily:v.font,color:v.colors.muted,fontSize:14}}>{discovery.state.intent.genres.slice(0,2).map(genreLabel).join(' · ')||'La tua ricerca'}{discovery.state.intent.max_minutes?` · Entro ${discovery.state.intent.max_minutes} min`:''}</Text><ChevronDown size={16} color={v.colors.muted}/></Pressable>}{syncNotice}</View>
+        {discovery.error&&<View accessibilityRole="alert" style={styles.emptyBox}><Text style={styles.empty}>{discovery.error}</Text><Pressable accessibilityRole="button" onPress={()=>{void discovery.reload();}}><Text style={styles.empty}>Ricarica lo stato</Text></Pressable></View>}
+        {!!params.category && !canonicalCategory(params.category) && <Text accessibilityLiveRegion="polite" style={styles.empty}>Questa categoria non è disponibile nella beta. Ti mostriamo Film.</Text>}
+        {discovery.ready&&!optimistic&&<Text accessibilityRole="alert" style={styles.empty}>Non riesco ad avviare le decisioni. Puoi consultare il Profilo e riprovare il caricamento.</Text>}
+        {sessionError && <Text accessibilityRole="alert" style={styles.empty}>Non riesco ad avviare la sessione. Ricarica la pagina per riprovare.</Text>}
+
+        {saveMessage && (
+          <View style={styles.saveNotice} accessibilityRole="alert" accessibilityLiveRegion="polite">
+            {savePending && <ActivityIndicator color="#D6FF3F" />}
+            <Text style={styles.saveNoticeText}>{saveMessage}</Text>
           </View>
-        </View>
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories}>
-          {categories.map((entry) => (
-            <Pressable key={entry.key} onPress={() => resetSession(entry.key)} style={[styles.category, category === entry.key && styles.categoryActive]}>
-              <Text style={[styles.categoryText, category === entry.key && styles.categoryTextActive]}>{entry.label}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-
-        {isLoading && <View style={styles.center}><ActivityIndicator color="#D6FF3F" /></View>}
-
-        {!isLoading && showResults && (
-          <ScrollView style={styles.results} contentContainerStyle={styles.resultsContent}>
-            <Text style={styles.resultsKicker}>Risultato</Text>
-            <Text style={styles.resultsTitle}>Questi sono i tre da guardare.</Text>
-            {topMatches.map(({ item: match, score, reason }, index) => (
-              <View key={match.id} style={[styles.matchCard, index === 0 && styles.matchCardPrimary]}>
-                <View style={styles.matchHeader}>
-                  {!!match.image_url && <Image source={{ uri: match.image_url }} style={styles.matchImage} />}
-                  <View style={styles.matchInfo}>
-                    <View style={styles.matchTop}>
-                      <Text style={styles.rank}>{index === 0 ? 'Priorita' : index === 1 ? 'Alternativa' : 'Scoperta'}</Text>
-                      <Text style={[styles.score, index === 0 && styles.scorePrimary]}>{score}%</Text>
-                    </View>
-                    <Text style={[styles.matchTitle, index === 0 && styles.matchTitlePrimary]}>{match.title}</Text>
-                  </View>
-                </View>
-                <Text style={[styles.matchReason, index === 0 && styles.matchReasonPrimary]}>{reason}</Text>
-                <View style={styles.signalRow}>
-                  {[...(match.moods ?? []), ...(match.genres ?? [])].slice(0, 4).map((signal) => (
-                    <Text key={signal} style={[styles.signal, index === 0 && styles.signalPrimary]}>{signal}</Text>
-                  ))}
-                </View>
-                <View style={styles.platformRow}>
-                  {platformHints(match).map((platform) => (
-                    <Text key={platform} style={[styles.platform, index === 0 && styles.platformPrimary]}>{platform}</Text>
-                  ))}
-                </View>
-                <Pressable style={[styles.matchButton, index === 0 && styles.matchButtonPrimary]} onPress={() => Linking.openURL(sourceUrl(match))}>
-                  <Text style={[styles.matchButtonText, index === 0 && styles.matchButtonTextPrimary]}>Trova dove vederlo</Text>
-                </Pressable>
-              </View>
-            ))}
-            <Pressable style={styles.primary} onPress={() => resetSession()}>
-              <RotateCcw color="#0F1115" size={18} />
-              <Text style={styles.primaryText}>Nuova sessione</Text>
-            </Pressable>
-          </ScrollView>
         )}
 
-          {!isLoading && !showResults && item && (
-            <>
+        {guided.error&&<View accessibilityRole="alert"><Text style={styles.empty}>{guided.error}</Text><Pressable accessibilityRole="button" onPress={()=>{void guided.reload();}}><Text style={styles.empty}>Verifica sessione</Text></Pressable></View>}
+      </View>
+        {cardIsLoading && <View style={styles.center}><ActivityIndicator color="#D6FF3F" /></View>}
+
+        {!cardIsLoading && showResults && (
+          <View style={[styles.results,styles.resultsContent]}>
+            <Text style={mobile.muted}>{guided.session?.status==='CHOSEN'?'✓ Salvata nella sessione':'La tua selezione'}</Text>
+            <Text style={mobile.title}>{optimistic?(guided.session?.status==='CHOSEN'?'Scelta confermata':topMatches.length?`${topMatches.length} ${topMatches.length===1?'proposta':'proposte'} per te`:'Nessun candidato idoneo con questi criteri'):topMatches.length===3?'Questi sono i tre da guardare.':'Servono più segnali.'}</Text>
+            {!optimistic&&topMatches.length < 3 && (
+              <View style={styles.emptyBox}>
+                <Text style={styles.emptyTitle}>Continuiamo a esplorare</Text>
+                <Text style={styles.empty}>Non ci sono ancora abbastanza segnali per una selezione. Puoi continuare a esplorare.</Text>
+              </View>
+            )}
+            {optimistic&&guided.session?.result_kind==='exploratory'&&<Text style={styles.empty}>Non hai espresso interessi positivi idonei. Queste sono proposte esplorative, non Like salvati.</Text>}
+            {optimistic&&!topMatches.length&&<Text style={styles.empty}>Puoi ampliare i criteri nei filtri o avviare una nuova esplorazione. Non mostriamo un risultato inventato.</Text>}
+            <MatchSelection items={topMatches} chosenId={guided.session?.chosen_content_id} busy={guided.busy} canChoose={optimistic&&guided.session?.status!=='CHOSEN'} onChoose={match=>void guided.finish(match.id)} onOpen={setHeldAnalysis} onSave={match=>void bookmark(match)} onReason={setReasonCard}/>
+
+            <Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={()=>{if(guided.session?.status==='CHOSEN')void discovery.otherSuggestions();else setShowResults(false);}}><Text style={styles.chatEntryText}>{guided.session?.status==='CHOSEN'?'Nuova esplorazione con questi criteri':'Continua a esplorare'}</Text></Pressable><Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={()=>{setAiOpen(true);changeDraft('Vorrei cambiare direzione: ');}}><Text style={styles.chatEntryText}>Cambia direzione</Text></Pressable>
+            <Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={() => {if(discovery.ready&&discovery.state)void discovery.otherSuggestions();else resetSession();}}>
+              <RotateCcw color={ui.colors.text} size={18} />
+              <Text style={styles.chatEntryText}>Altre proposte con questi criteri</Text>
+            </Pressable>
+          </View>
+        )}
+
+          {!cardIsLoading && !showResults && item && (
+            <View style={{position:'relative',marginHorizontal:16}}>
               <Animated.View
+                {...(optimistic?pan.panHandlers:{})}
                 style={[
                   styles.cardStage,
                   {
                     opacity: cardOpacity,
-                    transform: [{ scale: cardScale }, { translateY: cardLift }]
+                    transform: [{ scale: cardScale }, { translateY: cardLift },{translateX:cardPan},{rotate:cardPan.interpolate({inputRange:[-240,0,240],outputRange:reduceMotion?['0deg','0deg','0deg']:['-7deg','0deg','7deg']})}]
                   }
                 ]}
               >
-                <ContentCard item={item} onPlatformOpen={trackPlatformClick} onHold={() => setHeldAnalysis(item)} />
-                <View style={styles.cardActions}>
-                  <Pressable style={styles.cardAction} onPress={() => swipe('left')}>
-                  <X color="#F5F5F5" size={18} />
-                  <Text style={styles.cardActionText}>Scarta</Text>
-                </Pressable>
-                <Pressable style={styles.cardActionPrimary} onPress={() => swipe('superlike')}>
-                  <Sparkles color="#0F1115" size={18} />
-                  <Text style={styles.cardActionPrimaryText}>Super {Math.max(0, 2 - decisions.filter((entry) => entry.choice === 'superlike').length)}</Text>
-                </Pressable>
-                <Pressable style={styles.cardAction} onPress={() => swipe('right')}>
-                  <Heart color="#F5F5F5" size={18} />
-                    <Text style={styles.cardActionText}>Like</Text>
-                  </Pressable>
+                <View pointerEvents={actionsDisabled ? 'none' : 'auto'}>
+                  <Animated.Text style={{position:'absolute',zIndex:2,top:16,left:16,color:ui.colors.accent,backgroundColor:ui.colors.surface,padding:8,opacity:cardPan.interpolate({inputRange:[-80,0,80],outputRange:[1,0,1]})}}>Scorri: interesse / non adesso</Animated.Text>
+                  <ContentCard platforms={discovery.config?.vocabulary.platforms} platformIds={discovery.state?.intent.platform_ids.length?discovery.state.intent.platform_ids:discovery.config?.preferred_platform_ids} availabilityModes={discovery.state?.intent.availability_modes} region={discovery.config?.region} availableHeight={cardViewportHeight===undefined?undefined:Math.max(0,cardViewportHeight-discoverHeaderHeight-16)} depth item={item} diagnosticContext={{revision:discovery.state?.feed_revision??0,card_index:pool.findIndex(c=>c.id===item.id)}} onPlatformOpen={trackPlatformClick} onHold={() => { if (!actionsDisabled) setHeldAnalysis(item); }} />
                 </View>
               </Animated.View>
-            </>
+            </View>
           )}
-        {!isLoading && !showResults && !item && (
+        {!cardIsLoading && !showResults && isError && (
+          <View style={styles.emptyBox} accessibilityRole="alert">
+            <Text style={styles.emptyTitle}>Non riesco a caricare {categoryLabel(category)}</Text>
+            <Text style={styles.empty}>Controlla la connessione e riprova. Non è possibile stabilire se il catalogo sia vuoto.</Text>
+            <Pressable accessibilityRole="button" style={styles.primary} onPress={() => { void refetch(); }}><Text style={styles.primaryText}>Riprova</Text></Pressable>
+          </View>
+        )}
+        {!cardIsLoading && !isError && !discovery.error && !showResults && !item && (
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle}>Non ho abbastanza contenuti</Text>
-            <Text style={styles.empty}>Il catalogo Supabase non contiene ancora elementi disponibili per questa categoria.</Text>
-            <Pressable style={styles.primary} onPress={() => refetch()}><Text style={styles.primaryText}>Riprova</Text></Pressable>
+            <Text style={styles.empty}>{discovery.ready ? discovery.page?.empty_reason==='availability_not_verified'?'Nessun titolo soddisfa insieme i vincoli e la disponibilità memorizzata richiesti. Controlla durata, anno e piattaforme nei criteri: puoi ampliarli o avviare una nuova ricerca.':discovery.page?.empty_reason==='filters_too_restrictive'?'I vincoli non trovano titoli nel catalogo. Modifica i filtri per ampliare la ricerca.':'Hai esaurito le proposte di questa ricerca. Puoi avviarne una nuova senza cambiare il gusto.':`Non ci sono ${categoryLabel(category)} disponibili per te al momento.`}</Text>
+            <Pressable accessibilityRole="button" style={styles.primary} onPress={() => {if(discovery.ready)void discovery.reset();else void refetch();}}><Text style={styles.primaryText}>{discovery.ready?'Nuova ricerca':'Riprova'}</Text></Pressable>
           </View>
         )}
 
+      </ScrollView>
+      {!showResults&&<DecisionActions disabled={actionsDisabled||!item} onDiscard={()=>void swipe('left')} onInterest={()=>void swipe('right')} onSave={()=>{if(item)void bookmark(item);}} onWatched={()=>{if(item)setRatingCard(item);}}/>}
+      <ChatInvitation onPress={()=>setAiOpen(true)} refine={!!guided.session?.readiness?.question}/>{localNotice&&<Text accessibilityLiveRegion="polite" style={{fontFamily:v.font,color:v.colors.muted,fontSize:12,paddingHorizontal:16,paddingBottom:4}}>{localNotice}</Text>}
       </View>
-      {!showResults && (
-        <View style={styles.aiFloatingWrap}>
-          <Pressable style={styles.aiFloatingPill} onPress={() => setAiOpen(true)}>
-            <MessageCircle color="#D6FF3F" size={21} />
-            <Text style={styles.aiFloatingText}>{activeIntent ? activeIntent.session_title : 'Dimmi cosa vuoi vivere stasera...'}</Text>
-            <Sparkles color="#D6FF3F" size={19} />
-          </Pressable>
-        </View>
-      )}
-      <Modal visible={aiOpen} transparent animationType="fade" onRequestClose={() => setAiOpen(false)}>
-        <View style={styles.aiBackdrop}>
-          <View style={styles.aiSheet}>
-            <View style={styles.aiSheetTop}>
-              <View>
-                <Text style={styles.aiKicker}>GAAS AI</Text>
-                <Text style={styles.aiTitle}>Costruiamo la tua sessione.</Text>
-              </View>
-              <Pressable style={styles.aiClose} onPress={() => setAiOpen(false)}>
-                <X color="#F5F5F5" size={18} />
-              </Pressable>
-            </View>
-            <ScrollView style={styles.aiMessages} contentContainerStyle={styles.aiMessagesContent}>
-              {aiMessages.length === 0 && (
-                <View style={styles.aiIntro}>
-                  <Text style={styles.aiIntroText}>Scrivi un mood, una voglia, una sensazione. GAAS ti farà poche domande e poi apre il feed giusto.</Text>
-                </View>
-              )}
-              {aiMessages.map((message, index) => (
-                <View key={`${message.role}-${index}`} style={[styles.chatBubble, message.role === 'user' && styles.chatBubbleUser]}>
-                  <Text style={[styles.chatText, message.role === 'user' && styles.chatTextUser]}>{message.content}</Text>
-                </View>
-              ))}
-              {aiQuestions.map((question) => (
-                <Pressable key={question} style={styles.questionChip} onPress={() => sendAiMessage(question)}>
-                  <Text style={styles.questionText}>{question}</Text>
-                </Pressable>
-              ))}
-              {!!aiSummary && <Text style={styles.aiSummary}>{aiSummary}</Text>}
-            </ScrollView>
-            <View style={styles.aiComposer}>
-              <TextInput
-                value={aiDraft}
-                onChangeText={setAiDraft}
-                placeholder="Tipo: qualcosa di oscuro ma elegante"
-                placeholderTextColor="#7D8491"
-                style={styles.aiInput}
-                multiline
-              />
-              <Pressable style={styles.aiSend} onPress={() => sendAiMessage()} disabled={aiLoading}>
-                <Sparkles color="#0F1115" size={16} />
-              </Pressable>
-            </View>
-            {activeIntent && (
-              <Pressable style={styles.startDrift} onPress={startIntentSession}>
-                <Text style={styles.startDriftText}>INIZIA A SCROLLARE</Text>
-              </Pressable>
-            )}
-          </View>
-        </View>
-      </Modal>
-      {heldAnalysis && (
-        <Pressable style={styles.analysisOverlay} onPress={() => setHeldAnalysis(undefined)}>
-          <View style={styles.analysisPanel}>
-            <Text style={styles.analysisKicker}>Analisi nascosta</Text>
-            <Text style={styles.analysisTitle}>{heldAnalysis.title}</Text>
-            <Text style={styles.analysisCopy}>
-              GAAS legge questo come un segnale verso {(heldAnalysis.moods ?? []).slice(0, 2).join(' e ') || 'un gusto piu preciso'}.
-              Le reazioni della community indicano alta affinita nei profili vicini alla tua identita culturale.
-            </Text>
-            <View style={styles.analysisTags}>
-              {[...(heldAnalysis.moods ?? []), ...(heldAnalysis.genres ?? []), ...(heldAnalysis.tags ?? [])].slice(0, 6).map((tag) => (
-                <Text key={tag} style={styles.analysisTag}>{tag}</Text>
-              ))}
-            </View>
-          </View>
-        </Pressable>
-      )}
+
+      {actionGuide&&<Modal transparent animationType="none" onRequestClose={()=>setActionGuide(false)}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>Le tue scelte</Text><Text style={styles.empty}>Cuore: ti interessa. Scarta: non per questa ricerca. Salva: lo ritrovi nel Vault. Già visto: puoi dare un giudizio.</Text><Pressable style={styles.textAction} onPress={()=>{setActionGuide(false);if(draftOwner)void AsyncStorage.setItem('gaas_actions_v1:'+draftOwner,'seen');}}><Text style={styles.empty}>Ho capito</Text></Pressable></View></View></Modal>}
+      {!!reasonCard&&<Modal transparent onRequestClose={()=>setReasonCard('')}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>Perché questa proposta?</Text><Text style={styles.empty}>{reasonCard}</Text><Text style={styles.empty}>Motivazioni dalle regole di selezione, non probabilità di gradimento.</Text><Pressable onPress={()=>setReasonCard('')}><Text style={styles.empty}>Chiudi</Text></Pressable></View></View></Modal>}
+      {ratingCard&&<Modal transparent animationType="fade" onRequestClose={()=>setRatingCard(undefined)}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>{ratingCard.title}: già visto</Text><Text style={styles.empty}>Il giudizio aggiorna il gusto duraturo. Non salva automaticamente nel Vault.</Text>{(['watched_liked','watched_disliked'] as const).map(kind=><Pressable key={kind} disabled={axisBusy} style={styles.primary} onPress={()=>{void rateCard(ratingCard,kind);}}><Text style={styles.primaryText}>{kind==='watched_liked'?'Apprezzato':'Non apprezzato'}</Text></Pressable>)}<Pressable disabled={axisBusy} accessibilityRole="button" onPress={()=>{void markSeen(ratingCard);}}><Text style={styles.empty}>Già visto, senza esprimere un giudizio</Text></Pressable><Pressable disabled={axisBusy} onPress={()=>setRatingCard(undefined)}><Text style={styles.empty}>Annulla</Text></Pressable></View></View></Modal>}
+      {aiOpen&&<DiscoveryChat open={aiOpen} onClose={()=>setAiOpen(false)} draft={aiDraft} onDraft={changeDraft} onSend={()=>{void sendAiMessage();}} discovery={discovery} reference={chatContext?.title} referenceItem={chatContext}/>}
+      <Modal visible={filtersOpen} transparent animationType="slide" onRequestClose={()=>setFiltersOpen(false)}><View style={styles.aiBackdrop}><View style={styles.aiSheet}><Pressable accessibilityRole="button" style={styles.textAction} onPress={()=>setFiltersOpen(false)}><Text style={styles.empty}>Chiudi filtri</Text></Pressable><ScrollView>{discovery.state&&discovery.config&&<DiscoveryFilters intent={discovery.state.intent} config={discovery.config} busy={discovery.busy} onApply={discovery.updateIntent} onReset={discovery.reset}/>}</ScrollView></View></View></Modal>
+      {heldAnalysis&&<ContentDetails item={heldAnalysis} onClose={()=>setHeldAnalysis(undefined)}/>}
       <Modal visible={premiumPrompt} transparent animationType="fade" onRequestClose={() => setPremiumPrompt(false)}>
         <View style={styles.aiBackdrop}>
           <View style={styles.premiumPanel}>
             <Text style={styles.matchKickerSuper}>Super esauriti</Text>
-            <Text style={styles.premiumTitle}>Hai usato i 2 Super della sessione.</Text>
-            <Text style={styles.premiumCopy}>Il piano premium sblocchera piu segnali forti e analisi profonde.</Text>
+            <Text style={styles.premiumTitle}>Hai raggiunto il limite giornaliero di nuovi Super.</Text>
+            <Text style={styles.premiumCopy}>Il limite viene verificato dal server sul giorno UTC. I contenuti già salvati restano nel Vault.</Text>
             <Pressable style={styles.startDrift} onPress={() => setPremiumPrompt(false)}>
               <Text style={styles.startDriftText}>CONTINUA</Text>
             </Pressable>
@@ -684,13 +781,19 @@ export default function Feed() {
           </View>
         </Animated.View>
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#0F1115', paddingHorizontal: 0, paddingTop: 8 },
-  shell: { width: '100%', maxWidth: 520, alignSelf: 'center', gap: 6, paddingBottom: 132 },
+  screen: { flex: 1, minHeight:0, backgroundColor: '#0F1115', paddingHorizontal: 0, paddingTop: 8 },
+  futureCategories:{fontSize:14,lineHeight:20,color:ui.colors.muted,paddingHorizontal:16,paddingTop:8},
+  textAction:{minHeight:44,justifyContent:'center'},
+  secondaryAction:{minHeight:44,marginHorizontal:16,padding:12,borderWidth:1,borderColor:ui.colors.border,borderRadius:12,alignItems:'center'},
+  resultMeta:{fontSize:14,lineHeight:21,color:ui.colors.muted},
+  chatEntry:{minHeight:44,paddingHorizontal:12,gap:8,flexDirection:'row',alignItems:'center',borderRadius:12,backgroundColor:ui.colors.surface},
+  chatEntryText:{fontSize:14,color:ui.colors.text},
+  shell: { width: '100%', maxWidth: 520, alignSelf: 'center', gap: 6, paddingBottom: 8 },
   header: { alignItems: 'stretch', justifyContent: 'center', minHeight: 48, paddingHorizontal: 18 },
   headerCopy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   profileButton: {
@@ -703,11 +806,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#1D222B'
   },
   profileImage: { width: '100%', height: '100%' },
-  claim: { flex: 1, color: '#D6FF3F', fontSize: 24, lineHeight: 28, fontWeight: '900', letterSpacing: 0, textAlign: 'left' },
+  claim: {flex:1,color:ui.colors.text,fontSize:22,lineHeight:28,fontWeight:'700'},
   headerSpacer: { width: 42, height: 42 },
   categories: { gap: 5, paddingHorizontal: 18, paddingRight: 18 },
-  category: {
-    height: 30,
+  category: {minHeight:44,
+    height: 44,
     borderRadius: 15,
     paddingHorizontal: 12,
     alignItems: 'center',
@@ -716,65 +819,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)'
   },
-  categoryActive: { backgroundColor: '#D6FF3F', borderColor: '#D6FF3F' },
-  categoryText: { color: '#B8BCC6', fontSize: 12, fontWeight: '900' },
+  categoryActive: { backgroundColor: ui.colors.accent, borderColor: '#D6FF3F' },
+  categoryText: {color:ui.colors.muted,fontSize:16,lineHeight:22,fontWeight:'600'},
   categoryTextActive: { color: '#0F1115' },
   center: { flex: 1, justifyContent: 'center' },
-  cardStage: {
-    marginHorizontal: 18,
-    marginBottom: 50,
-    borderRadius: 10,
-    backgroundColor: 'rgba(29,34,43,0.18)',
-    shadowColor: '#0F1115',
-    shadowOpacity: 0.18,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 10 },
-    overflow: 'visible'
-  },
-  cardActions: {
-    position: 'absolute',
-    left: 10,
-    right: 10,
-    bottom: -60,
-    height: 50,
-    flexDirection: 'row',
-    gap: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 4,
-    borderRadius: 30,
-    backgroundColor: 'rgba(20,24,32,0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    shadowColor: '#0F1115',
-    shadowOpacity: 0.22,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 12 }
-  },
-  cardAction: {
-    flex: 1,
-      height: 42,
-      borderRadius: 21,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-      backgroundColor: 'rgba(15,17,21,0.54)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)'
-  },
-  cardActionText: { color: '#F5F5F5', fontSize: 12, fontWeight: '900' },
-  cardActionPrimary: {
-    flex: 1.12,
-      height: 44,
-      borderRadius: 22,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    backgroundColor: '#D6FF3F'
-  },
-  cardActionPrimaryText: { color: '#0F1115', fontSize: 12, fontWeight: '900' },
+  saveNotice: { marginHorizontal: 18, padding: 10, gap: 8, flexDirection: 'row', alignItems: 'center', borderRadius: 10, backgroundColor: '#1D222B' },
+  saveNoticeText: { flex: 1, color: '#F5F5F5', fontSize: 13, lineHeight: 18, fontWeight: '700' },
+  actionDisabled: { opacity: 0.45 },
+  cardStage: {marginBottom:8,overflow:'visible'},
+  cardActions: {flexDirection:'row',gap:8,paddingTop:12,paddingHorizontal:16,paddingBottom:8},
+  cardAction: {flex:1,minHeight:48,padding:8,borderRadius:12,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,backgroundColor:ui.colors.surface},
+  cardActionText: {fontSize:14,lineHeight:20,color:ui.colors.text,flexShrink:1},
+  cardActionPrimary: {flex:1,minHeight:48,padding:8,borderRadius:12,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,backgroundColor:ui.colors.accent},
+  cardActionPrimaryText: {fontSize:14,lineHeight:20,color:ui.colors.onAccent,flexShrink:1},
   intentBox: {
     marginHorizontal: 18,
     gap: 7,
@@ -792,7 +849,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#D6FF3F',
+    backgroundColor: ui.colors.accent,
     shadowColor: '#D6FF3F',
     shadowOpacity: 0.8,
     shadowRadius: 12
@@ -817,7 +874,7 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#D6FF3F'
+    backgroundColor: ui.colors.accent
   },
   intentFeedback: { color: '#B8BCC6', fontSize: 11, lineHeight: 15, fontWeight: '700', paddingHorizontal: 22, paddingBottom: 3 },
   intentSignals: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -843,45 +900,37 @@ const styles = StyleSheet.create({
     padding: 24
   },
   emptyTitle: { color: '#F5F5F5', fontSize: 24, fontWeight: '900', textAlign: 'center' },
-  empty: { color: '#B8BCC6', textAlign: 'center', lineHeight: 20 },
-  primary: {
-    height: 50,
-    borderRadius: 25,
-    paddingHorizontal: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 8,
-    backgroundColor: '#D6FF3F'
-  },
-  primaryText: { color: '#0F1115', fontWeight: '900' },
-  results: { maxHeight: 575, paddingHorizontal: 18 },
-  resultsContent: { gap: 12, paddingBottom: 96 },
-  resultsKicker: { color: '#7D8491', fontSize: 11, fontWeight: '900', textTransform: 'uppercase' },
-  resultsTitle: { color: '#F5F5F5', fontSize: 34, lineHeight: 38, fontWeight: '900', letterSpacing: 0, marginBottom: 4 },
+  empty: {color:ui.colors.muted,fontSize:14,lineHeight:21,textAlign:'left'},
+  primary: {minHeight:48,padding:12,borderRadius:12,backgroundColor:ui.colors.accent,alignItems:'center',justifyContent:'center'},
+  primaryText: {fontSize:16,lineHeight:24,color:ui.colors.onAccent,fontWeight:'700'},
+  results: { paddingHorizontal: 18 },
+  resultsContent: {gap:16,paddingBottom:24},
+  resultsKicker: {color:ui.colors.accent,fontSize:14,lineHeight:21,fontWeight:'600'},
+  resultsTitle: { color: '#F5F5F5', fontSize: 26, lineHeight: 32, fontWeight: '900', letterSpacing: 0, marginBottom: 4 },
   matchCard: { gap: 10, padding: 14, borderRadius: 8, backgroundColor: '#181C24', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  matchCardPrimary: { backgroundColor: '#D6FF3F', borderColor: '#D6FF3F' },
+  matchCardPrimary: { backgroundColor: ui.colors.surface, borderColor: '#D6FF3F' },
   matchHeader: { flexDirection: 'row', gap: 12 },
-  matchImage: { width: 58, height: 82, borderRadius: 8, backgroundColor: '#141820' },
+  matchImage: {width:76,height:110,borderRadius:10,backgroundColor:ui.colors.surface},
   matchInfo: { flex: 1, gap: 6, justifyContent: 'center' },
   matchTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  rank: { color: '#7D8491', fontSize: 12, fontWeight: '900' },
+  rank: { color: ui.colors.muted, fontSize: 14, fontWeight: '600' },
+  confidence: { color: ui.colors.muted, fontSize: 11, fontWeight: '900' },
   score: { color: '#0F1115', backgroundColor: '#E8E6DF', overflow: 'hidden', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontWeight: '900' },
   scorePrimary: { color: '#F5F5F5', backgroundColor: '#0F1115' },
   matchTitle: { color: '#F5F5F5', fontSize: 20, lineHeight: 24, fontWeight: '900' },
-  matchTitlePrimary: { color: '#0F1115', fontSize: 24, lineHeight: 28 },
-  matchReason: { color: '#B8BCC6', fontSize: 13, lineHeight: 19 },
-  matchReasonPrimary: { color: '#141820' },
+  matchTitlePrimary: {color:ui.colors.text,fontSize:22,lineHeight:28,fontWeight:'700'},
+  matchReason: {color:ui.colors.muted,fontSize:14,lineHeight:21},
+  matchReasonPrimary: {color:ui.colors.muted},
   signalRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  signal: { color: '#F5F5F5', fontSize: 11, fontWeight: '900', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
-  signalPrimary: { color: '#0F1115', borderColor: 'rgba(15,17,21,0.24)' },
+  signal: { color: '#F5F5F5', fontSize: 14, fontWeight: '600', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  signalPrimary: { color: ui.colors.text, borderColor: 'rgba(15,17,21,0.24)' },
   platformRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  platform: { color: '#B8BCC6', fontSize: 11, fontWeight: '800', backgroundColor: '#1D222B', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, overflow: 'hidden' },
-  platformPrimary: { color: '#0F1115', backgroundColor: 'rgba(15,17,21,0.12)' },
-  matchButton: { height: 42, borderRadius: 21, backgroundColor: '#E8E6DF', alignItems: 'center', justifyContent: 'center' },
-  matchButtonPrimary: { backgroundColor: '#0F1115' },
-  matchButtonText: { color: '#0F1115', fontSize: 13, fontWeight: '900' },
-  matchButtonTextPrimary: { color: '#F5F5F5' },
+  platform: { color: '#B8BCC6', fontSize: 14, fontWeight: '500', backgroundColor: '#1D222B', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, overflow: 'hidden' },
+  platformPrimary: { color: ui.colors.text, backgroundColor: 'rgba(15,17,21,0.12)' },
+  matchButton: {minHeight:48,padding:12,borderRadius:12,backgroundColor:ui.colors.accent,alignItems:'center',justifyContent:'center'},
+  matchButtonPrimary: {backgroundColor:ui.colors.accent},
+  matchButtonText: { color: ui.colors.onAccent, fontSize: 16, fontWeight: '700' },
+  matchButtonTextPrimary: {color:ui.colors.onAccent},
   analysisOverlay: {
     position: 'absolute',
     top: 0,
@@ -1084,7 +1133,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: '#1D222B'
   },
-  chatBubbleUser: { alignSelf: 'flex-end', backgroundColor: '#D6FF3F' },
+  chatBubbleUser: { alignSelf: 'flex-end', backgroundColor: ui.colors.accent },
   chatText: { color: '#F5F5F5', fontSize: 13, lineHeight: 18, fontWeight: '800' },
   chatTextUser: { color: '#0F1115' },
   questionChip: {
@@ -1117,14 +1166,14 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#D6FF3F'
+    backgroundColor: ui.colors.accent
   },
   startDrift: {
     height: 50,
     borderRadius: 25,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#D6FF3F'
+    backgroundColor: ui.colors.accent
   },
   startDriftText: { color: '#0F1115', fontSize: 13, fontWeight: '900' },
   premiumPanel: {

@@ -2,6 +2,50 @@
 
 Gaas is an entertainment discovery app with an Expo frontend and a FastAPI backend.
 
+## Consolidated checkpoint — 23 November 2026
+
+The working beta covers Film and TV discovery, authenticated sessions, persistent
+decisions and receipts, adaptive proposals, saved choices, chat and preferences.
+See [current status and validation](docs/STATUS.md) and the
+[progress reports](docs/progress/README.md). Historical reports describe their own
+build/date; they do not certify the latest checkpoint or distribution readiness.
+
+### Run locally from the repository root
+
+Use Python 3.12 and the frontend lockfile. Supply credentials only in the ignored
+local `.env`; the example files contain configuration names and placeholders.
+
+```bash
+python -m venv .venv
+# Activate the virtual environment for your shell.
+pip install -r backend/requirements.txt
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+In another terminal:
+
+```bash
+cd frontend
+npm ci
+npm run web:serve
+```
+
+Keep automatic table creation disabled. Review the versioned migrations in
+`backend/supabase/migrations` before applying them to any shared database.
+`DISCOVERY_CHAT_OPERATIONS_ENABLED=true` requires the chat-operations migration;
+the example configuration leaves it disabled until that prerequisite is met.
+
+Database TLS verifies the certificate chain and hostname by default, using the
+public CA in `backend/certs`. No private certificate keys are included. An optional
+`DATABASE_SSL_CA_FILE` selects an application-specific trust bundle.
+
+The optional [phone preview helper](tools/phone_preview.py) serves a web export on
+a verified private LAN address and forwards allowed API routes to the loopback
+backend. Build that export with `EXPO_PUBLIC_API_BASE_URL=/api`. Its temporary
+self-signed certificate requires manual handling on the phone; the helper does
+not change OS trust, firewall settings, or the database TLS configuration. It is
+a local test preview, not a deployment.
+
 The backend is adapted to the existing Supabase project schema. Supabase is the source of truth for:
 
 - authentication through Supabase Auth;

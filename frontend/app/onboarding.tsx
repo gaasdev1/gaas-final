@@ -1,181 +1,46 @@
+import {PlatformSelector} from '@/components/PlatformSelector';
+import type {PlatformChoice} from '@/config/platforms';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowRight, Bot, Sparkles } from 'lucide-react-native';
-import { api } from '@/services/api';
+import { api, authSession } from '@/services/api';
+import { authMessage } from '@/services/session-manager';
+import { AuthGate } from '@/components/AuthGate';
+import { activeCategories, betaCategories, onboardingWeights } from '@/config/categories';
 
-const quickIntents = [
-  'Horror psicologico',
-  'Emotivo ma hopeful',
-  'Sci-fi intelligente',
-  'Qualcosa che non annoi',
-  'Dark ma elegante'
-];
+export default function Onboarding() { return <AuthGate mode="onboarding"><OnboardingForm /></AuthGate>; }
 
-const intensity = ['leggero', 'medio', 'intenso'];
-const energy = ['emotivo', 'cerebrale', 'teso', 'confortante'];
-const discovery = ['gemme nascoste', 'scelte popolari', 'mix'];
-const categories = [
-  { key: 'movie', label: 'film' },
-  { key: 'tv', label: 'serie' },
-  { key: 'anime', label: 'anime' },
-  { key: 'book', label: 'libri' },
-  { key: 'game', label: 'giochi' },
-  { key: 'podcast', label: 'podcast' }
-];
-
-const genreMap: Record<string, string[]> = {
-  'horror psicologico': ['horror', 'thriller', 'mistero'],
-  'emotivo ma hopeful': ['dramma', 'avventura', 'fantascienza'],
-  'sci-fi intelligente': ['fantascienza', 'thriller', 'avventura'],
-  'qualcosa che non annoi': ['thriller', 'avventura', 'mistero'],
-  'dark ma elegante': ['noir', 'dramma', 'thriller']
-};
-
-export default function Onboarding() {
-  const [intent, setIntent] = useState('Voglio qualcosa di oscuro ma intelligente.');
-  const [selectedIntensity, setSelectedIntensity] = useState('medio');
-  const [selectedEnergy, setSelectedEnergy] = useState<string[]>(['cerebrale', 'teso']);
-  const [selectedDiscovery, setSelectedDiscovery] = useState('mix');
-  const [selectedCategories, setSelectedCategories] = useState<string[]>(['movie', 'tv', 'book']);
-  const [saving, setSaving] = useState(false);
-  const [building, setBuilding] = useState(false);
-
-  const interpreted = useMemo(() => {
-    const key = Object.keys(genreMap).find((entry) => intent.toLowerCase().includes(entry.split(' ')[0]));
-    const genres = key ? genreMap[key] : ['fantascienza', 'thriller', 'dramma'];
-    const moods = [...selectedEnergy, selectedIntensity, selectedDiscovery].filter(Boolean);
-    return { genres, moods };
-  }, [intent, selectedDiscovery, selectedEnergy, selectedIntensity]);
-
-  function toggle(value: string, state: string[], setter: (v: string[]) => void) {
-    setter(state.includes(value) ? state.filter((x) => x !== value) : [...state, value]);
+function OnboardingForm() {
+  const [selectedCategories,setSelectedCategories]=useState<string[]>(activeCategories.map(entry=>entry.key));
+  const [genres,setGenres]=useState<string[]>([]);const [favoriteGenres,setFavoriteGenres]=useState<string[]>([]);
+  const [platforms,setPlatforms]=useState<PlatformChoice[]>([]),[selectedPlatforms,setSelectedPlatforms]=useState<string[]>([]);
+  const [saving,setSaving]=useState(false);const [error,setError]=useState('');const busy=useRef(false);
+  useEffect(()=>{let active=true;void api.get('/discovery/config').then(response=>{if(active){setGenres(response.data.vocabulary?.genres??[]);setPlatforms(response.data.vocabulary?.platforms??[]);}}).catch(()=>{});return()=>{active=false;};},[]);
+  const toggle=(value:string,list:string[],setter:(items:string[])=>void)=>setter(list.includes(value)?list.filter(item=>item!==value):[...list,value]);
+  async function finish(){
+    if(busy.current)return;if(!selectedCategories.length){setError('Scegli almeno Film o Serie TV.');return;}
+    busy.current=true;setSaving(true);setError('');const revision=authSession.revision;
+    try{
+      const response=await api.post('/onboarding',{platform_ids:selectedPlatforms,favorite_genres:favoriteGenres,disliked_genres:[],favorite_titles:[],preferred_moods:[],category_weights:onboardingWeights(selectedCategories)});
+      if(response.data?.ok!==true)throw new Error('Missing onboarding confirmation');
+      const profile=await authSession.reloadProfile();
+      if(revision===authSession.revision&&!profile?.onboarding_completed)throw new Error('Onboarding not confirmed');
+    }catch(failure){if(revision===authSession.revision)setError(authMessage(failure));}
+    finally{busy.current=false;if(revision===authSession.revision)setSaving(false);}
   }
-
-  async function finish() {
-    setSaving(true);
-    setBuilding(true);
-    const categoryWeights = Object.fromEntries(categories.map((entry) => [entry.key, selectedCategories.includes(entry.key) ? 1 : 0]));
-    await api.post('/onboarding', {
-      favorite_genres: interpreted.genres,
-      disliked_genres: selectedEnergy.includes('confortante') ? ['horror'] : [],
-      favorite_titles: [],
-      preferred_moods: interpreted.moods,
-      category_weights: categoryWeights
-    });
-    setTimeout(() => {
-      router.replace('/tabs/feed');
-    }, 900);
-  }
-
-  if (building) {
-    return (
-      <View style={styles.buildScreen}>
-        <View style={styles.buildGlow} />
-        <View style={styles.buildPanel}>
-          <Sparkles color="#D6FF3F" size={28} />
-          <Text style={styles.buildTitle}>Ho capito il mood.</Text>
-          <Text style={styles.buildCopy}>Meno scrolling. Tre scelte forti.</Text>
-          <ActivityIndicator color="#D6FF3F" />
-        </View>
-      </View>
-    );
-  }
-
-  return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <LinearGradient colors={['rgba(214,255,63,0.08)', 'rgba(15,17,21,0)']} style={styles.ambient} />
-      <View style={styles.shell}>
-        <View style={styles.hero}>
-          <Text style={styles.kicker}>Primo profiling</Text>
-          <Text style={styles.title}>Dimmi cosa vuoi vivere adesso.</Text>
-          <Text style={styles.copy}>Non e un questionario. GAAS ti fa poche domande e costruisce la tua prima sessione.</Text>
-        </View>
-
-        <View style={styles.chat}>
-          <View style={styles.aiBubble}>
-            <View style={styles.botMark}><Bot color="#D6FF3F" size={17} /></View>
-            <Text style={styles.aiText}>Che sensazione cerchi stasera?</Text>
-          </View>
-          <TextInput
-            style={styles.intentInput}
-            value={intent}
-            onChangeText={setIntent}
-            placeholder="Scrivi un mood, un titolo, una sensazione..."
-            placeholderTextColor="#7D8491"
-            multiline
-          />
-          <View style={styles.intentRow}>
-            {quickIntents.map((entry) => (
-              <Pressable key={entry} style={styles.intentChip} onPress={() => setIntent(entry)}>
-                <Text style={styles.intentChipText}>{entry}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.questionBlock}>
-          <Text style={styles.question}>Lo vuoi leggero o intenso?</Text>
-          <View style={styles.wrap}>
-            {intensity.map((entry) => (
-              <Pressable key={entry} onPress={() => setSelectedIntensity(entry)} style={[styles.chip, selectedIntensity === entry && styles.chipActive]}>
-                <Text style={[styles.chipText, selectedIntensity === entry && styles.chipTextActive]}>{entry}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.questionBlock}>
-          <Text style={styles.question}>Piu emotivo o piu cerebrale?</Text>
-          <View style={styles.wrap}>
-            {energy.map((entry) => (
-              <Pressable key={entry} onPress={() => toggle(entry, selectedEnergy, setSelectedEnergy)} style={[styles.chip, selectedEnergy.includes(entry) && styles.chipActive]}>
-                <Text style={[styles.chipText, selectedEnergy.includes(entry) && styles.chipTextActive]}>{entry}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.questionBlock}>
-          <Text style={styles.question}>Hidden gem o scelte popolari?</Text>
-          <View style={styles.wrap}>
-            {discovery.map((entry) => (
-              <Pressable key={entry} onPress={() => setSelectedDiscovery(entry)} style={[styles.chip, selectedDiscovery === entry && styles.chipActive]}>
-                <Text style={[styles.chipText, selectedDiscovery === entry && styles.chipTextActive]}>{entry}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.questionBlock}>
-          <Text style={styles.question}>Quali mondi includo?</Text>
-          <View style={styles.wrap}>
-            {categories.map((entry) => (
-              <Pressable key={entry.key} onPress={() => toggle(entry.key, selectedCategories, setSelectedCategories)} style={[styles.chip, selectedCategories.includes(entry.key) && styles.chipActive]}>
-                <Text style={[styles.chipText, selectedCategories.includes(entry.key) && styles.chipTextActive]}>{entry.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.summaryBox}>
-          <Text style={styles.summaryKicker}>sessione interpretata</Text>
-          <Text style={styles.summaryText}>{intent}</Text>
-          <Text style={styles.summaryMeta}>{[...interpreted.genres, ...interpreted.moods].slice(0, 6).join(' / ')}</Text>
-        </View>
-
-        <Pressable style={styles.primary} onPress={finish} disabled={saving}>
-          {saving ? <ActivityIndicator color="#0F1115" /> : (
-            <>
-              <Text style={styles.primaryText}>Inizia a scegliere</Text>
-              <ArrowRight color="#0F1115" size={18} />
-            </>
-          )}
-        </Pressable>
-      </View>
-    </ScrollView>
-  );
+  return <ScrollView style={styles.screen} contentContainerStyle={styles.content}><View style={styles.shell}>
+    <Pressable accessibilityRole="button" disabled={saving} onPress={()=>{void authSession.logout();}}><Text style={styles.copy}>Esci</Text></Pressable>
+    <View style={styles.hero}><Text style={styles.kicker}>Le tue preferenze, senza interrogatorio</Text><Text style={styles.title}>Da cosa vuoi iniziare?</Text><Text style={styles.copy}>Film e Serie TV sono disponibili. I generi sono facoltativi: potrai modificarli nel Profilo. Il mood di stasera si sceglie dopo, nella ricerca.</Text></View>
+    {error?<Text accessibilityRole="alert" style={{color:'#FFB8B8'}}>{error}</Text>:null}
+    <View style={styles.questionBlock}><Text style={styles.question}>Categorie</Text><View style={styles.wrap}>
+      {betaCategories.map(entry=><Pressable key={entry.key} accessibilityRole="button" accessibilityLabel={entry.enabled?entry.label:`${entry.label}: In arrivo`} accessibilityState={{disabled:!entry.enabled,selected:selectedCategories.includes(entry.key)}} disabled={!entry.enabled||saving} onPress={()=>toggle(entry.key,selectedCategories,setSelectedCategories)} style={[styles.chip,selectedCategories.includes(entry.key)&&styles.chipActive,!entry.enabled&&{opacity:0.5}]}><Text style={[styles.chipText,selectedCategories.includes(entry.key)&&styles.chipTextActive]}>{entry.label}{entry.enabled?'':' · In arrivo'}</Text></Pressable>)}
+    </View></View>
+    <View style={styles.questionBlock}><Text style={styles.question}>Generi che ti piacciono — facoltativi</Text><View style={styles.wrap}>{genres.map(genre=><Pressable key={genre} accessibilityRole="button" accessibilityState={{selected:favoriteGenres.includes(genre)}} disabled={saving} onPress={()=>toggle(genre,favoriteGenres,setFavoriteGenres)} style={[styles.chip,favoriteGenres.includes(genre)&&styles.chipActive]}><Text style={[styles.chipText,favoriteGenres.includes(genre)&&styles.chipTextActive]}>{genre}</Text></Pressable>)}</View></View>
+    <View style={styles.questionBlock}><Text style={styles.question}>Le tue piattaforme — facoltative</Text><PlatformSelector platforms={platforms} selected={selectedPlatforms} onChange={setSelectedPlatforms} disabled={saving}/></View>
+    <Pressable accessibilityRole="button" disabled={saving} style={styles.primary} onPress={()=>{void finish();}}>{saving?<ActivityIndicator color="#0F1115"/>:<Text style={styles.primaryText}>Inizia a esplorare</Text>}</Pressable>
+  </View></ScrollView>;
 }
 
 const styles = StyleSheet.create({

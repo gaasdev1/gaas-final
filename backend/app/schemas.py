@@ -1,5 +1,7 @@
 from uuid import UUID
+from datetime import datetime
 from pydantic import BaseModel, EmailStr, Field, field_validator
+from app.config.beta import ACTIVE_CATEGORIES
 
 
 class RegisterIn(BaseModel):
@@ -16,22 +18,37 @@ class LoginIn(BaseModel):
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    refresh_token: str | None = None
+    expires_at: int | None = None
+    expires_in: int | None = None
+    user_id: UUID | None = None
+
+
+class RegistrationOut(BaseModel):
+    session: TokenOut | None = None
+    requires_email_confirmation: bool = False
+    message: str
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str = Field(min_length=1, max_length=4096)
+
+
+class RecoveryIn(BaseModel):
+    email: EmailStr
+
+
+class PasswordIn(BaseModel):
+    password: str = Field(min_length=8, max_length=1024)
 
 
 class OnboardingIn(BaseModel):
+    platform_ids: list[UUID] | None = Field(default=None,max_length=20)
     favorite_genres: list[str] = []
     disliked_genres: list[str] = []
     favorite_titles: list[str] = []
     preferred_moods: list[str] = []
-    category_weights: dict[str, float] = {
-        "movie": 0.25,
-        "tv": 0.20,
-        "anime": 0.20,
-        "manga": 0.05,
-        "game": 0.15,
-        "book": 0.10,
-        "podcast": 0.05,
-    }
+    category_weights: dict[str, float] = Field(default_factory=lambda: {key: 1 for key in ACTIVE_CATEGORIES})
 
 
 class ContentOut(BaseModel):
@@ -50,6 +67,14 @@ class ContentOut(BaseModel):
     source: str
     external_id: str
     external_url: str | None = None
+    ai_reason: str | None = None
+    compatibility_score: float | None = None
+    confidence_score: float | None = None
+    match_level: str = "NO_MATCH"
+    already_consumed: bool = False
+    eligible_for_match: bool = True
+    mood_tags: list[str] = []
+    community_signal: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -71,7 +96,33 @@ class ContentOut(BaseModel):
 
 class SwipeIn(BaseModel):
     content_id: UUID
-    swipe_type: str = Field(pattern="^(left|right|superlike)$")
+    swipe_type: str = Field(pattern="^(left|right|superlike|unseen)$")
+    decision_kind: str | None = Field(default=None,pattern='^(interested|not_now|superlike|watched_liked|watched_disliked)$')
+    request_id: UUID | None = None
+    expected_version: int | None = Field(default=None,ge=0)
+    session_id: UUID | None = None
+    expected_catalog_updated_at: datetime | None = None
+
+
+class ProfileUpdateOut(BaseModel):
+    added_tags: list[str] = []
+    removed_or_penalized_tags: list[str] = []
+
+
+class SwipeOut(BaseModel):
+    interaction_saved: bool = True
+    taste_updated: bool = True
+    compatibility_score: float | None = None
+    should_trigger_match: bool
+    match_type: str = "NONE"
+    vault_updated: bool = False
+    remaining_super_likes: int = 0
+    decision_kind: str | None = None
+    decision_version: int = 0
+    duplicate: bool = False
+    request_id: str | None = None
+    guided_session: dict | None = None
+    profile_update: ProfileUpdateOut = Field(default_factory=ProfileUpdateOut)
 
 
 class SearchOut(BaseModel):
@@ -111,6 +162,8 @@ class RecommendationResult(BaseModel):
     reason: str
     matched_signals: list[str] = []
     rank_type: str
+    confidence_score: float | None = None
+    match_level: str = "NO_MATCH"
 
 
 class InteractionOut(BaseModel):

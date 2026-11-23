@@ -1,0 +1,94 @@
+# GAAS — checkpoint del 23 novembre 2026
+
+Questo checkpoint raccoglie il lavoro locale accumulato sul ramo
+`codex/supabase-backend`. Non certifica una distribuzione pronta al lancio.
+
+## Mappa dei progressi
+
+| Area | Risultato conservato | Limite aperto |
+|---|---|---|
+| Accesso | Supabase Auth, recupero password, sessione e profilo autenticati | Collaudo tra due account reali non disponibile |
+| Catalogo | Film e Serie TV reali, metadati e disponibilità distinta dai dati non verificati | Nessuna nuova ingestion in questo checkpoint |
+| Scopri | Card mobile, azioni distinte, avanzamento locale e coda persistente per proprietario | Gesti e comportamento in background da completare su iPhone fisico |
+| Decisioni | Ricevute, idempotenza, lettura autenticata e recupero esplicito degli esiti incerti | Non tutte le condizioni di rete reali sono state riprodotte |
+| Match | Policy basata sulle evidenze, ranking sul catalogo compatibile e spiegazioni dai contributi | Otto decisioni sono una soglia minima, non un risultato automatico |
+| Scelta | Percorso reale fino alla scelta e recupero dopo ricarica osservato; ricevute storiche conservate | Le successive ricerche restano distinte dalla scelta storica |
+| Chat | Intento temporaneo separato dal profilo, consenso permanente, operazioni persistenti e controllo versione | La nuova orchestrazione è collaudata con modello simulato; ulteriore verifica reale aperta |
+| Profilo e Vault | Gusti, esclusioni, salvati, guardati e giudizi separati | Le verifiche isolate non sostituiscono tutte le prove fra utenti reali |
+| UI | Direzione mobile condivisa, Chat, profilo e alternative leggibili | Nessuna certificazione completa su dispositivo fisico |
+| TLS DB | Catena e hostname verificati con CA pubblica specifica del backend | Nessuna modifica alla fiducia globale del sistema |
+
+**Percorso funzionale osservato: ■■■■■■■ — 7/7 passaggi**:
+sessione recuperata → card → decisione → ricevuta → proposta → scelta → ricarica.
+È la misura di quella prova controllata, non una percentuale complessiva di lancio.
+
+## Consolidamento e tempi osservati
+
+- Prima della correzione, tre ingressi alla stessa ricerca temporanea:
+  6,718 s, 3,347 s e 2,020 s fino alle azioni abilitate.
+- Dopo il recupero della sessione nel bootstrap autenticato: 1,625 s,
+  1,406 s e 1,285 s nelle tre navigazioni calde osservate. La misura interna,
+  dalla navigazione a immagine e controlli, registra 1,530 s, 1,326 s e 1,259 s.
+- Dopo riavvio backend: un campione di 5,331 s. Non è una garanzia sul costo
+  dei servizi esterni né un confronto statistico con il precedente dato storico.
+- Benchmark HTTP, 20 letture per endpoint e concorrenza 1: Feed p50/p95
+  480/528 ms prima e 419/750 ms dopo; Profilo 389/515 ms prima e 410/419 ms
+  dopo. Nessuna pretesa di miglioramento di tutti i percentili.
+- Il bootstrap ora include la ricerca corrente: il suo costo isolato è maggiore,
+  ma evita la seconda richiesta seriale di recupero e verifica Auth all'ingresso.
+- Durante un modello sospeso simulato, con pool di una connessione, il vecchio
+  percorso blocca Profilo fino al timeout. La nuova orchestrazione lascia passare
+  Profilo e Feed e rifiuta una seconda Chat prima del modello.
+
+I tempi di navigazione includono l'overhead dell'automazione. Le misure SQL non
+sono usate come sostituto dei tempi HTTP. I risultati appartengono alle condizioni
+e alle build osservate nei rapporti, non a un benchmark di produzione.
+
+## Stato database e orchestrazione Chat
+
+Le migrazioni versionate sono state applicate nel progetto configurato durante
+le sessioni autorizzate. Non vengono eseguite automaticamente all'avvio.
+
+L'ultima introduce una sola tabella di operazioni Chat, con RLS di lettura per
+proprietario e scritture dal backend. Claim breve, attesa esterna senza transazione
+occupata, applicazione con controllo versione e ricevuta atomica. Crash e timeout
+restano incerti: la scadenza non avvia replay o subentri automatici. Un recupero
+esplicito conserva l'ID; una risposta confermata può essere riletta senza un'altra
+chiamata al modello. Il solo lock di processo non sostituisce questa garanzia.
+
+Per disattivare l'orchestrazione occorre prima riconciliare le operazioni attive,
+evitando due protocolli concorrenti. Conservare tabella e ricevute: nessun rollback
+distruttivo automatico è previsto.
+
+## Validazione di questo checkpoint
+
+- **154 test backend superati**, con PostgreSQL Docker isolato su porta 55432.
+  La fixture rifiuta database diversi; i reset riguardano soltanto quel database.
+- **72 test frontend superati** e **TypeScript superato**.
+- Export web desktop e telefono completati prima della pubblicazione.
+- Nessuna nuova chiamata AI, ingestion, migrazione condivisa o deploy per preparare
+  questo commit. Le simulazioni e i dati sintetici restano nei test.
+- Controllo dei file candidati alla pubblicazione: nessuna corrispondenza con le
+  credenziali locali o gli identificativi privati di collaudo ricercati.
+
+I tentativi precedenti della suite finale erano falliti per modalità di connessione
+ereditata dal progetto remoto e poi per PostgreSQL locale spento. Non sono conteggiati
+come verifiche riuscite; la suite completa è stata rilanciata nell'ambiente corretto.
+
+## Contenuto pubblicato ed esclusioni
+
+Sono inclusi codice applicativo, test, configurazioni di esempio, migrazioni,
+rollback conservativi, CA pubblica, helper di preview e rapporti canonici.
+
+Restano locali credenziali `.env`, backup con segreti, dati privati, log grezzi,
+identificativi dei conti di test, virtualenv, dipendenze installate e bundle generati.
+I bytecode già versionati sono rimossi dall'indice Git, senza cancellare le copie
+locali. Gli screenshot inclusi mostrano soltanto l'interfaccia e titoli del catalogo.
+
+Rapporti storici e dettaglio delle prove: [archivio](progress/README.md).
+
+## Condizioni ancora necessarie al lancio
+
+Completare il collaudo fisico iPhone, l'isolamento fra due account reali, la verifica
+reale mirata della nuova orchestrazione e ulteriori campioni sulle conferme in coda.
+Il percorso funzionale già dimostrato e i test superati non eliminano questi requisiti.

@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { ImageBackground, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import {theme as ui} from '@/config/theme';
+import {useState,useEffect,useRef} from 'react';
+import {recordUIEvent} from '@/services/diagnostics';
+import { ImageBackground, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BookOpen, ChevronDown, Gamepad2, Library, MonitorPlay, Music2, Play, Search, ShoppingBag, Sparkles, Tv, X } from 'lucide-react-native';
 import { Content } from '@/types/content';
@@ -17,12 +19,7 @@ function categoryLabel(type: string) {
 }
 
 export function platformHints(item: Content) {
-  if (item.content_type === 'movie' || item.content_type === 'tv') return ['JustWatch', 'Prime Video', 'Apple TV'];
-  if (item.content_type === 'anime' || item.content_type === 'manga') return ['Crunchyroll', 'Netflix', 'AniList'];
-  if (item.content_type === 'game') return ['Steam', 'PlayStation', 'Xbox'];
-  if (item.content_type === 'book') return ['Google Books', 'Open Library', 'Kindle'];
-  if (item.content_type === 'podcast') return ['Spotify', 'Apple Podcasts', 'YouTube'];
-  return [item.source];
+  return [...new Set((item.availability??[]).map(offer=>offer.name))];
 }
 
 function platformBrand(platform: string) {
@@ -57,42 +54,32 @@ function previewUrl(item: Content) {
 }
 
 function previewLabel(item: Content) {
-  return item.content_type === 'podcast' ? 'Ascolta' : 'Anteprima';
+  return item.content_type === 'podcast' ? 'Cerca podcast' : 'Cerca trailer su YouTube';
 }
 
 function emotionalCopy(item: Content) {
+  if (item.explanation_source==='discovery-v1'&&item.ai_reason) return item.ai_reason;
   const signals = [...(item.moods ?? []), ...(item.genres ?? []), ...(item.tags ?? [])].slice(0, 3);
-  if (signals.length >= 2) return `Freddo, preciso, vicino a ${signals.join(', ')}.`;
+  if (signals.length >= 2) return `Dal catalogo: ${signals.join(', ')}.`;
   if (item.content_type === 'book') return 'Una storia scelta per lasciare una traccia mentale, non solo intrattenere.';
   if (item.content_type === 'podcast') return 'Una conversazione da ascoltare quando vuoi entrare in un tema, non solo riempire silenzio.';
-  return 'Una traiettoria emotiva da attraversare, non solo da guardare.';
-}
-
-function communitySignal(item: Content) {
-  const lead = item.moods?.[0] ?? item.genres?.[0] ?? 'questo segnale';
-  if (item.content_type === 'book') return `Molto Super tra profili attratti da ${lead}.`;
-  if (item.content_type === 'podcast') return `Molto ascoltato da profili attratti da ${lead}.`;
-  return `Reazioni alte tra profili vicini a ${lead}.`;
+  return 'Proposta dal catalogo. Nessuna percentuale certificata di gradimento.';
 }
 
 function aiSignals(item: Content) {
-  const signals = [...(item.genres ?? []), ...(item.moods ?? []), ...(item.tags ?? [])].filter(Boolean);
-  const first = signals[0] ?? 'segnale emotivo';
-  const second = signals[1] ?? 'profilo introspettivo';
-  const third = signals[2] ?? 'tensione lenta';
-  return [
-    `Alto match con ${first}`,
-    `Molto Super tra profili ${second}`,
-    `Segnale forte: ${third}`
-  ];
+  const duration=item.content_type==='tv'?item.episode_runtime_minutes:item.runtime_minutes;
+  return [duration?`${duration} minuti${item.content_type==='tv'?' per episodio':''}`:'Durata non disponibile',item.genres.length?'Generi: '+item.genres.slice(0,3).join(', '):'Generi non disponibili'];
 }
 
-export function ContentCard({ item, onPlatformOpen, onHold }: { item: Content; onPlatformOpen?: () => void; onHold?: () => void }) {
+export function ContentCard({ item, onPlatformOpen, onHold,diagnosticContext }: { diagnosticContext?:{revision:number;card_index:number};item: Content; onPlatformOpen?: () => void; onHold?: () => void }) {
+  const {width}=useWindowDimensions();const tablet=width>=900;
+  const renderedAt=useRef(performance.now());
+  useEffect(()=>{renderedAt.current=performance.now();const frame=requestAnimationFrame(()=>recordUIEvent('card_visible',{...diagnosticContext,render_ms:performance.now()-renderedAt.current,startup_ms:performance.now()}));return()=>cancelAnimationFrame(frame);},[item.id]);
   const [expanded, setExpanded] = useState(false);
-  const heroImage = item.banner_url || item.image_url || 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba';
+  const heroImage = item.image_url || item.banner_url;
   const meta = [
     { label: categoryLabel(item.content_type), tone: 'category' },
-    { label: `${item.release_year ?? 'Nuovo'}`, tone: 'year' },
+    { label: `${item.release_year ?? 'Anno N/D'}`, tone: 'year' },
     { label: item.rating ? `${item.rating.toFixed(1)}` : undefined, tone: 'rating' }
   ].filter((entry) => entry.label);
   const platforms = platformHints(item);
@@ -102,8 +89,8 @@ export function ContentCard({ item, onPlatformOpen, onHold }: { item: Content; o
   }
 
   return (
-    <View style={styles.card}>
-      <ImageBackground source={{ uri: heroImage }} resizeMode="cover" style={styles.image}>
+    <View testID={"content-card-"+item.id} style={[styles.card,tablet&&{flexDirection:'row'}]}>
+      <ImageBackground source={heroImage?{ uri: heroImage }:undefined} resizeMode="contain" onLoad={()=>recordUIEvent('card_image_loaded',{...diagnosticContext,image_ms:performance.now()-renderedAt.current})} style={[styles.image,tablet?{width:'42%',height:440}:{height:Math.min(340,width*.72)}]}>
         <LinearGradient colors={['rgba(15,17,21,0.02)', 'rgba(15,17,21,0.28)', 'rgba(15,17,21,0.96)']} style={styles.imageShade}>
           <View style={styles.metaRow}>
             {meta.map((entry) => (
@@ -112,23 +99,25 @@ export function ContentCard({ item, onPlatformOpen, onHold }: { item: Content; o
               </Text>
             ))}
           </View>
-          <Pressable style={styles.previewFloat} onPress={openSource}>
+          <Pressable accessibilityRole="link" accessibilityLabel={previewLabel(item)} style={styles.previewFloat} onPress={openSource}>
             <Play color="#0F1115" size={15} fill="#0F1115" />
             <Text style={styles.previewFloatText}>{previewLabel(item)}</Text>
           </Pressable>
         </LinearGradient>
       </ImageBackground>
-      <View style={styles.copy}>
+      <View style={[styles.copy,tablet&&{flex:1}]}>
         <View style={styles.categoryLine}>
           <Text style={styles.cardCategory}>{categoryLabel(item.content_type)}</Text>
         </View>
         <Text style={styles.title}>{item.title}</Text>
-        <Text numberOfLines={2} style={styles.aiLine}>{emotionalCopy(item)}</Text>
-        <Text numberOfLines={3} style={styles.summary}>{item.description}</Text>
+        {!heroImage&&<Text style={styles.summary}>Copertina non disponibile.</Text>}
+        <Text numberOfLines={2} style={styles.aiLine}>{item.description || 'Trama non disponibile.'}</Text>
 
+
+        <Text numberOfLines={2} style={styles.summary}>{(item.availability??[]).length?(item.availability??[]).slice(0,2).map(o=>o.name+' · '+(({flatrate:'abbonamento',free:'gratis',ads:'con pubblicità',rent:'noleggio',buy:'acquisto'} as Record<string,string>)[o.mode]??o.mode)).join(' / '):'Disponibilità non verificata'}</Text>
         <View style={styles.infoRow}>
-          <Pressable style={styles.moreButton} onPress={() => setExpanded((value) => !value)} onLongPress={onHold}>
-            <Text style={styles.moreText}>Analisi</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Apri dettagli del titolo" style={styles.moreButton} onPress={() => setExpanded((value) => !value)} onLongPress={onHold}>
+            <Text style={styles.moreText}>Dettagli</Text>
             <ChevronDown color="#D6FF3F" size={16} style={expanded && styles.moreIconOpen} />
           </Pressable>
           <View style={styles.platformInline}>
@@ -143,34 +132,36 @@ export function ContentCard({ item, onPlatformOpen, onHold }: { item: Content; o
             })}
           </View>
         </View>
-        <View style={styles.signalArea}>
-          {aiSignals(item).map((signal) => (
-            <View key={signal} style={styles.signalLine}>
-              <Sparkles color="#AAB4C3" size={11} />
-              <Text numberOfLines={1} style={styles.signalText}>{signal}</Text>
-            </View>
-          ))}
-        </View>
+        <Text style={styles.summary}>{item.content_type==='tv'?'Per episodio: ':''}{(item.content_type==='tv'?item.episode_runtime_minutes:item.runtime_minutes)??'Durata non disponibile'}{(item.content_type==='tv'?item.episode_runtime_minutes:item.runtime_minutes)?' min':''} · {(item.genres??[]).slice(0,3).join(', ')}</Text>
 
-        <Modal visible={expanded} transparent animationType="fade" onRequestClose={() => setExpanded(false)}>
+
+        {expanded&&<ContentDetails item={item} onClose={()=>setExpanded(false)}/>}
+
+      </View>
+    </View>
+  );
+}
+
+export function ContentDetails({item,onClose}:{item:Content;onClose:()=>void}){
+ const platforms=platformHints(item);
+ return (        <Modal visible transparent animationType="fade" onRequestClose={() => onClose()}>
           <View style={styles.modalBackdrop}>
-            <View style={styles.details}>
+            <ScrollView style={styles.details} contentContainerStyle={{gap:10,padding:18}}>
               <View style={styles.modalTop}>
                 <Text style={styles.modalTitle}>{item.title}</Text>
-                <Pressable style={styles.closeButton} onPress={() => setExpanded(false)}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Chiudi dettagli" style={styles.closeButton} onPress={() => onClose()}>
                   <X color="#F5F5F5" size={18} />
                 </Pressable>
               </View>
               <Text style={styles.modalSummary}>{item.description}</Text>
-              <Text style={styles.modalInsight}>{emotionalCopy(item)}</Text>
-              <Text style={styles.modalCommunity}>{communitySignal(item)}</Text>
+
             <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Categoria</Text>
+              <Text style={styles.detailLabel}>Durata</Text></View><Text style={styles.modalInsight}>{(item.content_type==='tv'?item.episode_runtime_minutes:item.runtime_minutes)??'Non disponibile'}{item.content_type==='tv'?' minuti per episodio':' minuti'}</Text><View style={styles.detailRow}><Text style={styles.detailLabel}>Categoria</Text>
               <Text style={styles.detailValue}>{categoryLabel(item.content_type)}</Text>
             </View>
             <View style={styles.detailRow}>
               <Text style={styles.detailLabel}>Anno</Text>
-              <Text style={styles.detailValue}>{item.release_year ?? 'Nuovo'}</Text>
+              <Text style={styles.detailValue}>{item.release_year ?? 'N/D'}</Text>
             </View>
             <View style={styles.detailRow}>
               <Text style={styles.detailLabel}>Valutazione</Text>
@@ -182,6 +173,10 @@ export function ContentCard({ item, onPlatformOpen, onHold }: { item: Content; o
               ))}
             </View>
             <Text style={styles.platformTitle}>Dove trovarlo</Text>
+            {!(item.availability??[]).length?<Text style={styles.modalInsight}>Disponibilità non verificata per il territorio di questa ricerca.</Text>:<>
+              <Text style={styles.modalInsight}>Disponibilità memorizzata, non verificata in tempo reale.</Text>
+              {(item.availability??[]).map((offer,index)=><View key={`${offer.provider_id}-${offer.mode}-${index}`}><Text style={styles.modalInsight}>{offer.name} · {({flatrate:'in abbonamento',free:'gratis',ads:'con pubblicità',rent:'noleggio',buy:'acquisto'} as Record<string,string>)[offer.mode]??offer.mode} · {offer.region} · {offer.checked_at.slice(0,10)}</Text></View>)}
+            </>}
             <View style={styles.modalPlatforms}>
               {platforms.map((platform) => {
                 const brand = platformBrand(platform);
@@ -196,18 +191,14 @@ export function ContentCard({ item, onPlatformOpen, onHold }: { item: Content; o
                 );
               })}
             </View>
-            </View>
+            </ScrollView>
           </View>
-        </Modal>
-
-      </View>
-    </View>
-  );
+        </Modal>);
 }
 
 const styles = StyleSheet.create({
   card: {
-    height: 402,
+    minHeight: 300,
     borderRadius: 8,
     overflow: 'hidden',
     backgroundColor: '#181C24',
@@ -230,11 +221,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     paddingHorizontal: 10,
     paddingVertical: 5,
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: '900'
   },
   ratingPill: { backgroundColor: '#D6FF3F', color: '#0F1115', borderColor: '#D6FF3F' },
   previewFloat: {
+    minHeight:44,
     alignSelf: 'flex-end',
     flexDirection: 'row',
     alignItems: 'center',
@@ -244,22 +236,22 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     backgroundColor: 'rgba(232,230,223,0.92)'
   },
-  previewFloatText: { color: '#0F1115', fontSize: 12, fontWeight: '900' },
-  copy: { flex: 1, gap: 4, padding: 12, paddingBottom: 12, backgroundColor: '#181C24', alignItems: 'stretch' },
+  previewFloatText: { color: '#0F1115', fontSize: 14, fontWeight: '600' },
+  copy: { gap:10,padding:16,backgroundColor:ui.colors.surface },
   categoryLine: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, backgroundColor: 'rgba(214,255,63,0.12)', borderWidth: 1, borderColor: 'rgba(214,255,63,0.24)' },
-  cardCategory: { color: '#D6FF3F', fontSize: 10, lineHeight: 12, fontWeight: '900', textTransform: 'uppercase' },
-  title: { color: '#F5F5F5', fontSize: 22, lineHeight: 26, fontWeight: '900', letterSpacing: 0, textAlign: 'left' },
+  cardCategory: { color: '#D6FF3F', fontSize: 16, lineHeight: 24, fontWeight: '900', textTransform: 'uppercase' },
+  title: { color: ui.colors.text,fontSize:24,lineHeight:30,fontWeight:'700' },
   aiLine: { color: '#F5F5F5', fontSize: 12, lineHeight: 16, fontWeight: '900', textAlign: 'left' },
   summary: { color: '#B8BCC6', fontSize: 12, lineHeight: 16, fontWeight: '700', textAlign: 'left' },
   infoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingTop: 1 },
-  moreButton: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, paddingVertical: 2 },
-  moreText: { color: '#D6FF3F', fontSize: 13, fontWeight: '900' },
+  moreButton: { minHeight:44,flexDirection:'row',alignItems:'center',gap:8 },
+  moreText: { color:ui.colors.accent,fontSize:16,fontWeight:'600' },
   moreIconOpen: { transform: [{ rotate: '180deg' }] },
   platformInline: { flexDirection: 'row', gap: 5 },
   platformMini: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
   signalArea: { gap: 3, paddingTop: 1 },
   signalLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  signalText: { flex: 1, color: '#AAB4C3', fontSize: 11, lineHeight: 14, fontWeight: '800' },
+  signalText: {flex:1,color:ui.colors.muted,fontSize:14,lineHeight:21},
   modalBackdrop: {
     flex: 1,
     alignItems: 'center',
@@ -270,18 +262,17 @@ const styles = StyleSheet.create({
   details: {
     width: '100%',
     maxWidth: 430,
-    gap: 10,
-    padding: 18,
+    maxHeight: '90%',
     borderRadius: 12,
     backgroundColor: '#1D222B',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.10)'
   },
   modalTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
-  modalTitle: { flex: 1, color: '#F5F5F5', fontSize: 24, lineHeight: 28, fontWeight: '900' },
+  modalTitle: { flex: 1, color: ui.colors.text, fontSize: 24, lineHeight: 30, fontWeight: '700' },
   closeButton: {
-    width: 34,
-    height: 34,
+    width: 44,
+    height: 44,
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
@@ -289,12 +280,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.10)'
   },
-  modalSummary: { color: '#B8BCC6', fontSize: 14, lineHeight: 20, fontWeight: '700' },
+  modalSummary: { color: ui.colors.muted, fontSize: 16, lineHeight: 24, fontWeight: '400' },
   modalInsight: { color: '#D6FF3F', fontSize: 15, lineHeight: 21, fontWeight: '900' },
-  modalCommunity: { color: '#AAB4C3', fontSize: 13, lineHeight: 18, fontWeight: '800' },
+  modalCommunity: { color: ui.colors.muted, fontSize: 14, lineHeight: 21, fontWeight: '400' },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-  detailLabel: { color: '#7D8491', fontSize: 11, fontWeight: '900', textTransform: 'uppercase' },
-  detailValue: { color: '#F5F5F5', fontSize: 12, fontWeight: '900' },
+  detailLabel: { color: ui.colors.muted, fontSize: 14, fontWeight: '600', textTransform: 'uppercase' },
+  detailValue: { color: '#F5F5F5', fontSize: 14, fontWeight: '600' },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 2 },
   tag: {
     color: '#D6FF3F',
@@ -307,7 +298,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '900'
   },
-  platformTitle: { color: '#7D8491', fontSize: 11, fontWeight: '900', textTransform: 'uppercase', paddingTop: 4 },
+  platformTitle: { color: ui.colors.muted, fontSize: 14, fontWeight: '600', textTransform: 'uppercase', paddingTop: 4 },
   modalPlatforms: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingTop: 2 },
   platformChip: {
     flexDirection: 'row',
@@ -321,5 +312,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)'
   },
-  platformText: { color: '#F5F5F5', fontSize: 11, fontWeight: '900' }
+  platformText: { color: '#F5F5F5', fontSize: 14, fontWeight: '600' }
 });

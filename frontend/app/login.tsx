@@ -1,79 +1,93 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Mail, Sparkles } from 'lucide-react-native';
-import { api, saveToken } from '@/services/api';
+import { authApi, authSession } from '@/services/api';
+import { authMessage } from '@/services/session-manager';
+import { AuthGate, useAuthState } from '@/components/AuthGate';
 
-export default function Login() {
+export default function Login() { return <AuthGate mode="guest"><LoginForm /></AuthGate>; }
+
+function LoginForm() {
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const [mode, setMode] = useState<'login' | 'register'>(params.mode === 'register' ? 'register' : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [username, setUsername] = useState('');
   const [loading, setLoading] = useState(false);
-  const [showEmail, setShowEmail] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [recoveryNotice, setRecoveryNotice] = useState('');
+  const busy = useRef(false);
+  const mounted = useRef(true);
+  const auth = useAuthState();
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  async function submit(mode: 'login' | 'register') {
-    setLoading(true);
+  async function submit() {
+    if (busy.current) return;
+    setError(''); setNotice(''); setRecoveryNotice(''); authSession.clearMessage();
+    if (!/^\S+@\S+\.\S+$/.test(email.trim()) || !password) { setError('Inserisci un indirizzo email valido e la password.'); return; }
+    if (mode === 'register' && (password.length < 8 || username.trim().length < 3)) { setError('Scegli un nome utente di almeno 3 caratteri e una password di almeno 8 caratteri.'); return; }
+    busy.current = true; setLoading(true);
+    const revision = authSession.revision;
     try {
-      const endpoint = mode === 'login' ? '/auth/login' : '/auth/register';
-      const payload = mode === 'login' ? { email, password } : { email, password, username: email.split('@')[0] };
-      let data;
-      try {
-        const response = await api.post(endpoint, payload);
-        data = response.data;
-      } catch (error) {
-        if (mode !== 'register') throw error;
-        const response = await api.post('/auth/login', { email, password });
-        data = response.data;
-      }
-      if (data.access_token) {
-        await saveToken(data.access_token);
-        router.replace('/onboarding');
-      } else {
-        Alert.alert('Controlla la mail', 'Account creato. Conferma la mail Supabase, poi accedi.');
-      }
-    } catch (error) {
-      Alert.alert('Accesso non riuscito', 'Controlla le credenziali o crea un account.');
+      const { data } = await authApi.post(mode === 'login' ? '/auth/login' : '/auth/register', mode === 'login'
+        ? { email: email.trim(), password } : { email: email.trim(), password, username: username.trim() });
+      if (revision !== authSession.revision || !mounted.current) return;
+      if (mode === 'register' && data.requires_email_confirmation) {
+        setNotice('Controlla la tua email e conferma l’indirizzo. Poi torna qui e premi Accedi. Se l’account esiste già, puoi accedere senza registrarti di nuovo.');
+        setPassword('');
+      } else await authSession.accept(mode === 'register' ? data.session : data);
+    } catch (failure) {
+      if (mounted.current && revision === authSession.revision) setError(authMessage(failure));
     } finally {
-      setLoading(false);
+      busy.current = false;
+      if (mounted.current) setLoading(false);
     }
   }
 
+  async function recoverPassword() {
+    if (busy.current) return;
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setError('Inserisci prima il tuo indirizzo email.'); return; }
+    busy.current = true; setLoading(true); setError(''); authSession.clearMessage();
+    try {
+      const response = await authApi.post('/auth/recover', { email: email.trim() });
+      if (response.data?.ok !== true) throw new Error('Recovery not confirmed');
+      if (mounted.current) setRecoveryNotice('Se l’indirizzo è associato a un account, riceverai le istruzioni. Apri il link nella mail; non condividerlo.');
+    } catch (failure) { if (mounted.current) setError(authMessage(failure)); }
+    finally { busy.current = false; if (mounted.current) setLoading(false); }
+  }
+
+  function switchMode(next: 'login' | 'register') { if (!busy.current) { setMode(next); setError(''); setNotice(''); setRecoveryNotice(''); authSession.clearMessage(); } }
   return (
     <View style={styles.screen}>
       <View style={styles.glow} />
       <View style={styles.shell}>
-        <View style={styles.top}>
-          <View style={styles.logoMark}>
-            <Sparkles color="#D6FF3F" size={18} />
-          </View>
-          <Text style={styles.logo}>GAAS</Text>
-        </View>
-
+        <View style={styles.top}><View style={styles.logoMark}><Sparkles color="#D6FF3F" size={18} /></View><Text style={styles.logo}>GAAS</Text></View>
         <View style={styles.hero}>
-          <Text style={styles.title}>La prossima scelta inizia qui.</Text>
-          <Text style={styles.copy}>Il tuo profilo aiuta GAAS a ridurre lo scrolling infinito e consigliarti solo cio che ti rappresenta.</Text>
+          <Text style={styles.title}>{notice ? 'Conferma la tua email.' : mode === 'login' ? 'Bentornato.' : 'Crea il tuo account.'}</Text>
+          <Text style={styles.copy}>{mode === 'login' ? 'Accedi con email e password. Ritroverai il tuo profilo e le tue preferenze.' : 'Registrati con un indirizzo che controlli. Potrebbe essere richiesta la conferma email.'}</Text>
         </View>
-
         <View style={styles.panel}>
-          <Pressable style={[styles.authButton, showEmail && styles.authButtonActive]} onPress={() => setShowEmail((value) => !value)}>
-            <View style={styles.authIcon}><Mail color="#D6FF3F" size={17} /></View>
-            <Text style={styles.authText}>Accedi con email Supabase</Text>
+          <View style={styles.authButton}><Mail color="#D6FF3F" size={17} /><Text style={styles.authText}>{mode === 'login' ? 'Accesso con email' : 'Registrazione con email'}</Text></View>
+          {auth.message && mode === 'login' && !notice && !error ? <Text accessibilityRole="alert" style={styles.copy}>{auth.message}</Text> : null}
+          {error ? <Text accessibilityRole="alert" style={{ color: '#FFB8B8', lineHeight: 22 }}>{error}</Text> : null}
+          {notice ? <Text accessibilityLiveRegion="polite" style={styles.copy}>{notice}</Text> : null}
+          {recoveryNotice ? <Text accessibilityLiveRegion="polite" style={styles.copy}>{recoveryNotice}</Text> : null}
+          {!notice && mode === 'register' && <TextInput accessibilityLabel="Nome utente" style={styles.input} value={username} onChangeText={setUsername} autoCapitalize="none" placeholder="Nome utente" placeholderTextColor="#7D8491" editable={!loading} maxLength={60} />}
+          {!notice && <>
+          <TextInput accessibilityLabel="Email" style={styles.input} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="Email" placeholderTextColor="#7D8491" editable={!loading} autoComplete="email" />
+          <TextInput accessibilityLabel="Password" style={styles.input} value={password} onChangeText={setPassword} secureTextEntry placeholder="Password" placeholderTextColor="#7D8491" editable={!loading} onSubmitEditing={() => { void submit(); }} />
+          <Pressable accessibilityRole="button" accessibilityLabel={mode === 'login' ? 'Accedi' : 'Crea account'} style={styles.primary} onPress={() => { void submit(); }} disabled={loading}>
+            {loading ? <><ActivityIndicator color="#0F1115" /><Text>Attendi…</Text></> : <Text style={styles.primaryText}>{mode === 'login' ? 'Accedi' : 'Crea account'}</Text>}
           </Pressable>
-
-          {showEmail && (
-            <View style={styles.emailBox}>
-              <TextInput style={styles.input} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="Email" placeholderTextColor="#7D8491" />
-              <TextInput style={styles.input} value={password} onChangeText={setPassword} secureTextEntry placeholder="Password" placeholderTextColor="#7D8491" />
-              <Pressable style={styles.primary} onPress={() => submit('login')} disabled={loading}>
-                {loading ? <ActivityIndicator color="#0F1115" /> : <Text style={styles.primaryText}>Accedi</Text>}
-              </Pressable>
-              <Pressable style={styles.secondary} onPress={() => submit('register')} disabled={loading}>
-                <Text style={styles.secondaryText}>Crea account</Text>
-              </Pressable>
-            </View>
-          )}
+          </>}
+          {mode === 'login' && <Pressable accessibilityRole="button" disabled={loading} onPress={() => { void recoverPassword(); }}><Text style={styles.secondaryText}>Password dimenticata?</Text></Pressable>}
+          <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => switchMode(mode === 'login' ? 'register' : 'login')} disabled={loading}>
+            <Text style={styles.secondaryText}>{notice ? 'Ho confermato l’email: accedi' : mode === 'login' ? 'Non hai un account? Registrati' : 'Hai già un account? Accedi'}</Text>
+          </Pressable>
         </View>
-
-        <Text style={styles.footer}>Privacy by design. I tuoi segnali servono solo a costruire scelte migliori.</Text>
+        <Text style={styles.footer}>Le credenziali vengono verificate tramite Supabase Auth.</Text>
       </View>
     </View>
   );

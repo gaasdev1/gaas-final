@@ -10,6 +10,11 @@ from app.models.entities import Profile
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
 
+async def verified_user_id(token:str=Depends(oauth2_scheme))->UUID:
+    auth_user=await get_auth_user(token)
+    try:return UUID(auth_user['id'])
+    except (KeyError,ValueError) as exc:raise HTTPException(401,detail='Invalid Supabase token') from exc
+
 
 async def current_user(token: str = Depends(oauth2_scheme), db: AsyncSession = Depends(get_db)) -> Profile:
     auth_user = await get_auth_user(token)
@@ -20,15 +25,7 @@ async def current_user(token: str = Depends(oauth2_scheme), db: AsyncSession = D
 
     profile = await db.get(Profile, user_id)
     if not profile:
-        metadata = auth_user.get("user_metadata") or {}
-        profile = Profile(
-            id=user_id,
-            username=metadata.get("username"),
-            display_name=metadata.get("display_name") or auth_user.get("email"),
-        )
-        db.add(profile)
-        await db.commit()
-        await db.refresh(profile)
+        raise HTTPException(status_code=404, detail={"code": "profile_missing"})
 
     # SQLAlchemy models are regular Python objects; route code can read this transient field.
     profile.email = auth_user.get("email")

@@ -1,0 +1,7 @@
+[
+  { "key": "movie", "label": "Film", "enabled": true, "storage_types": ["movie"] },
+  { "key": "tv", "label": "Serie TV", "enabled": true, "storage_types": ["tv", "series"] },
+  { "key": "anime", "label": "Anime", "enabled": false },
+  { "key": "book", "label": "Libri", "enabled": false },
+  { "key": "podcast", "label": "Podcast", "enabled": false }
+]

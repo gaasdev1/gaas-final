@@ -1,0 +1,11 @@
+[
+ {"key":"netflix","label":"Netflix","catalog_ids":[8],"aliases":["Netflix"]},
+ {"key":"prime","label":"Amazon Prime Video","catalog_ids":[119],"aliases":["Amazon Prime Video","Prime Video"]},
+ {"key":"disney","label":"Disney+","catalog_ids":[337],"aliases":["Disney+","Disney Plus"]},
+ {"key":"apple","label":"Apple TV","catalog_ids":[350],"aliases":["Apple TV","Apple TV+"]},
+ {"key":"crunchyroll","label":"Crunchyroll","catalog_ids":[283],"aliases":["Crunchyroll"]},
+ {"key":"hbo","label":"HBO Max","catalog_ids":[1899],"aliases":["HBO Max","Max"]},
+ {"key":"paramount","label":"Paramount+","catalog_ids":[531],"aliases":["Paramount+","Paramount Plus"]},
+ {"key":"now","label":"NOW","catalog_ids":[39],"aliases":["NOW","Now TV"]},
+ {"key":"hulu","label":"Hulu","catalog_ids":[],"aliases":["Hulu"]}
+]

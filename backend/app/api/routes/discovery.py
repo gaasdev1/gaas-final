@@ -1,0 +1,285 @@
+import json
+from uuid import UUID,uuid4
+from fastapi import APIRouter,Depends,HTTPException,Query,Header
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.api.deps import current_user,verified_user_id
+from app.models.entities import Profile
+from app.db import get_db
+from app.config.settings import get_settings
+from app.discovery import store
+from app.discovery.timing import span,timings
+from time import perf_counter
+from app.discovery.ai import converse,redact,model_configuration
+from app.discovery.catalog import vocabulary,catalog_cards
+from app.discovery.contracts import DiscoveryIntent,DurablePreferences,IntentUpdate,ChatRequest
+
+router=APIRouter(prefix='/discovery',tags=['discovery'])
+_terms_diagnostics_left=50
+async def validate_generated_terms(db,value):
+    global _terms_diagnostics_left
+    try:await store.validate_terms(db,value)
+    except HTTPException as error:
+        if error.status_code!=422:raise
+        reason=error.detail.get('code') if isinstance(error.detail,dict) else 'invalid_terms'
+        if reason not in {'unknown_genre','unknown_platform','conflicting_genres'}:reason='invalid_terms'
+        if _terms_diagnostics_left>0:
+            _terms_diagnostics_left-=1
+            from app.discovery.timing import request_identity
+            __import__('logging').getLogger('uvicorn.error').warning('GAAS_AI_TERMS_REJECTED request=%s reason=%s',request_identity.get(),reason)
+        raise HTTPException(502,detail={'code':'ai_invalid_response','reason':reason}) from None
+
+
+
+@router.get('/for-you')
+async def for_you(user_id:UUID=Depends(verified_user_id),db:AsyncSession=Depends(get_db)):
+    from app.discovery.curation import for_you as curate
+    await store.require_ready(db)
+    return await curate(db,user_id)
+
+
+@router.get('/config')
+async def config(user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db)):
+    return await configuration(db,user.id)
+
+
+async def configuration(db,user_id,remaining=None):
+    settings=get_settings(); capabilities=await store.capabilities(db);ready=capabilities['ready']
+    from app.discovery.quota import used as super_used
+    used=0 if remaining is not None else await super_used(db,user_id,capabilities['guided_ready'])
+    return {'ready':ready,'guided_ready':capabilities['guided_ready'],'chat_operations_enabled':settings.discovery_chat_operations_enabled,'ai_ready':bool(ready and model_configuration(settings)[0]),
+      'language':settings.discovery_language,'region':settings.discovery_region,
+      'preferred_platform_ids':[str(value) for value in (await store.preferences(db,user_id)).platform_ids] if ready else [],
+      'remaining_super_likes':remaining if remaining is not None else max(0,2-used),
+      'vocabulary':await vocabulary(db) if ready else {'genres':[],'platforms':[]}}
+
+
+@router.get('/bootstrap')
+async def bootstrap(user_id:UUID=Depends(verified_user_id),db:AsyncSession=Depends(get_db)):
+    from app.discovery.feed_page import page as fast_page
+    if not await store.schema_ready(db):
+        return {'config':await configuration(db,user_id),'state':None,'page':None}
+    try:
+        state,page,remaining=await fast_page(db,user_id,None,bootstrap=True)
+    except HTTPException as failure:
+        if failure.detail!={'code':'discovery_not_initialized'}:raise
+        await store.state(db,user_id)
+        state,page,remaining=await fast_page(db,user_id,None,bootstrap=True)
+    config=await configuration(db,user_id,remaining)
+    from app.discovery.guided import current_public
+    session=await current_public(db,user_id,state['feed_revision']) if config['guided_ready'] else None
+    return {'config':config,'state':state,'page':page,'guided_session':session}
+
+
+@router.get('/state')
+async def state(user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db)):
+    return store.public_state(await store.state(db,user.id))
+
+
+@router.put('/intent')
+async def intent(payload:IntentUpdate,user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db)):
+    previous=await store.state(db,user.id)
+    if payload.version!=previous['version']: raise HTTPException(409,detail={'code':'stale_discovery'})
+    prefs=await store.preferences(db,user.id)
+    from app.discovery.genres import genre_keys
+    old_intent=DiscoveryIntent.model_validate(previous['intent'])
+    def genre_set(values):return set().union(*(genre_keys(g) for g in values)) if values else set()
+    same_search=payload.intent.category==old_intent.category and genre_set(payload.intent.genres)==genre_set(old_intent.genres)
+    payload.intent.override_blocked_genres=list(old_intent.override_blocked_genres) if same_search else []
+    forbidden=[g for g in prefs.blocked_genres if not any(genre_keys(g)&genre_keys(o) for o in payload.intent.override_blocked_genres)]
+    if any(genre_keys(g)&genre_keys(b) for g in payload.intent.genres for b in forbidden):raise HTTPException(409,detail={'code':'permanent_exclusion_conflict'})
+    if not payload.refresh and payload.intent==DiscoveryIntent.model_validate(previous['intent']):return store.public_state(previous)
+    history=[*previous['conversation'],*([{'role':'assistant','content':'Altre proposte con gli stessi criteri.'}] if payload.refresh else [])]
+    updated=await store.update(db,user.id,previous,payload.intent.model_dump(mode='json'),history,reset=payload.refresh,skip_seen=payload.refresh)
+    await db.commit();return store.public_state(updated)
+
+
+@router.post('/reset')
+async def reset(payload:IntentUpdate,user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db)):
+    previous=await store.state(db,user.id)
+    if payload.version!=previous['version']: raise HTTPException(409,detail={'code':'stale_discovery'})
+    updated=await store.update(db,user.id,previous,DiscoveryIntent(category=payload.intent.category,platform_ids=(await store.preferences(db,user.id)).platform_ids).model_dump(mode='json'),[*previous['conversation'],{'role':'assistant','content':'Nuova ricerca basata sui tuoi gusti. Le ricerche precedenti restano nella conversazione.'}],reset=True)
+    await db.commit();return store.public_state(updated)
+
+
+@router.get('/feed')
+async def feed(revision:int=Query(ge=0),offset:int=Query(default=0,ge=0,le=10000),limit:int=Query(default=20,ge=1,le=40),user_id:UUID=Depends(verified_user_id),db:AsyncSession=Depends(get_db)):
+    from app.discovery.feed_page import page
+    return await page(db,user_id,revision,offset,limit)
+
+
+@router.get('/preferences')
+async def preferences(user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db)):
+    await store.require_ready(db);return await store.preferences(db,user.id)
+
+
+@router.put('/preferences')
+async def save_preferences(payload:DurablePreferences,user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db),x_discovery_version:int|None=Header(default=None),x_preferences_version:str|None=Header(default=None)):
+    previous=await store.state(db,user.id);await store.validate_terms(db,payload)
+    current=await store.preferences(db,user.id)
+    from app.discovery.signals import preference_revision
+    if isinstance(x_preferences_version,str) and x_preferences_version!=preference_revision(current):raise HTTPException(409,detail={'code':'stale_preferences'})
+    if payload==current:
+        pending=[m for m in previous['conversation'] if m.get('preference_proposal') and not m.get('proposal_status')]
+        if pending and DurablePreferences.model_validate(pending[-1]['preference_proposal'])==payload:
+            if isinstance(x_discovery_version,int) and x_discovery_version!=previous['version']:raise HTTPException(409,detail={'code':'stale_discovery'})
+            history=[dict(m,proposal_status='accepted') if m in pending else dict(m) for m in previous['conversation']]
+            updated=await store.update(db,user.id,previous,previous['intent'],history,recompute=False);await db.commit()
+            return {'preferences':payload,'state':store.public_state(updated)}
+        return {'preferences':payload,'state':store.public_state(previous)}
+    if isinstance(x_discovery_version,int):
+        if x_discovery_version!=previous['version']:raise HTTPException(409,detail={'code':'stale_discovery'})
+        pending=[m for m in previous['conversation'] if m.get('preference_proposal') and not m.get('proposal_status')]
+        if not pending or DurablePreferences.model_validate(pending[-1]['preference_proposal'])!=payload:raise HTTPException(409,detail={'code':'stale_preference_proposal'})
+    await db.execute(text('''INSERT INTO user_preferences(id,user_id,discovery_settings) VALUES(:id,:user,CAST(:settings AS jsonb))
+      ON CONFLICT(user_id) DO UPDATE SET discovery_settings=EXCLUDED.discovery_settings,updated_at=now()'''),{'id':uuid4(),'user':user.id,'settings':json.dumps(payload.model_dump(mode='json'))})
+    db.info.setdefault('gaas_preferences',{})[str(user.id)]=payload.model_copy(deep=True)
+    history=[dict(entry,proposal_status='accepted' if DurablePreferences.model_validate(entry['preference_proposal'])==payload else 'superseded') if entry.get('preference_proposal') and not entry.get('proposal_status') else dict(entry) for entry in previous['conversation']]
+    history.append({'role':'assistant','content':'Preferenze permanenti aggiornate e confermate dall’utente.'})
+    next_intent=dict(previous['intent'])
+    from app.discovery.genres import genre_keys
+    def blocked_keys(values):return set().union(*(genre_keys(g) for g in values)) if values else set()
+    if blocked_keys(payload.blocked_genres)!=blocked_keys(current.blocked_genres):next_intent['override_blocked_genres']=[]
+    updated=await store.update(db,user.id,previous,next_intent,history)
+    await db.commit();return {'preferences':payload,'state':store.public_state(updated)}
+
+
+def card_context(card):
+    return {key:card.get(key) for key in ['id','title','content_type','description','genres','release_date','runtime_minutes','episode_runtime_minutes','series_status','availability']}
+
+
+def explicit_filter_replacement(message,previous,vocab):
+    """Bounded unambiguous grammar; unsupported phrasing still goes to the model."""
+    import re
+    match=re.fullmatch(r"(?:solo|soltanto)\s+(?:(film|serie(?: tv)?)\s+)?(animazione|animation)\s+(?:sotto|entro|meno di)\s+(\d+)\s*(?:minuti|min)\s*[,;]?\s*(?:unico filtro|e basta|nient'altro)[.!]?",message.strip(),re.I)
+    if not match:return None
+    minutes=int(match[3])
+    if not 5<=minutes<=360:return None
+    from app.discovery.genres import matching_name
+    genre=matching_name(match[2],vocab['genres'])
+    if not genre:return None
+    category='tv' if match[1] and match[1].lower().startswith('serie') else 'movie' if match[1] else previous['category']
+    return DiscoveryIntent(category=category,genres=[genre],max_minutes=minutes)
+
+
+from app.discovery import chat_operations as chat_ops
+
+@router.post('/chat')
+async def chat(payload:ChatRequest,user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db)):
+    owner=user.id  # ORM instances may expire when preparation releases its transaction.
+    if not get_settings().discovery_chat_operations_enabled:
+        return await _chat_impl(payload,owner,db)
+    if payload.request_id is None:raise HTTPException(409,detail={'code':'chat_reload_required'})
+    lease=None
+    try:
+        previous=await store.state(db,owner)
+        lease=await chat_ops.claim(db,owner,payload,previous['version'])
+        if lease.response is not None:return {**lease.response,'operation_replayed':True}
+        return await _chat_impl(payload,owner,db,lease,previous)
+    except BaseException as error:
+        await db.rollback()
+        if lease and lease.response is None:
+            import asyncio,logging
+            try:await asyncio.shield(chat_ops.failed(db.bind,lease,error))
+            except Exception:logging.getLogger('uvicorn.error').warning('GAAS_CHAT_CLEANUP_UNAVAILABLE')
+        raise
+
+@router.get('/chat/requests/{request_id}')
+async def chat_receipt(request_id:UUID,owner:UUID=Depends(verified_user_id),db:AsyncSession=Depends(get_db)):
+    if not get_settings().discovery_chat_operations_enabled:raise HTTPException(503,detail={'code':'chat_migration_required'})
+    return await chat_ops.read(db,owner,request_id)
+
+@router.post('/chat/requests/{request_id}/release')
+async def release_chat(request_id:UUID,owner:UUID=Depends(verified_user_id),db:AsyncSession=Depends(get_db)):
+    if not get_settings().discovery_chat_operations_enabled:raise HTTPException(503,detail={'code':'chat_migration_required'})
+    return await chat_ops.release(db,owner,request_id)
+
+async def _chat_impl(payload,owner,db,lease=None,previous=None):
+    preparation_started=perf_counter()
+    previous=previous or await store.state(db,owner)
+    if payload.version!=previous['version']:raise HTTPException(409,detail={'code':'stale_discovery'})
+    if lease is None:
+        acquired=await db.scalar(text('SELECT pg_try_advisory_xact_lock(hashtextextended(:user,731))'),{'user':str(owner)})
+        if not acquired:raise HTTPException(409,detail={'code':'chat_busy','message':'Una richiesta AI è già in corso per questo account. Nessun reinvio automatico.'})
+    selected=None;proposed=[]
+    ids=list(dict.fromkeys([*payload.proposed_content_ids,*([payload.selected_content_id] if payload.selected_content_id else [])]))
+    # Context IDs must belong to this user's current candidate snapshot/seen cards.
+    permitted=set(previous['candidate_ids'])|set(previous['seen_ids'])
+    if any(value not in permitted for value in ids):raise HTTPException(422,detail={'code':'unknown_card_context'})
+    for _,card in await catalog_cards(db,ids):
+        if str(payload.selected_content_id)==card['id']:selected=card_context(card)
+        elif len(proposed)<5:proposed.append({'id':card['id'],'title':card['title']})
+    prefs=await store.preferences(db,owner);vocab=await vocabulary(db)
+    from app.discovery.search import initial_context,execute_lookup
+    import asyncio
+    replacement=explicit_filter_replacement(payload.message,previous['intent'],vocab)
+    if replacement:
+        from app.discovery.contracts import ChatOperation
+        operation=ChatOperation(operation='update_intent',assistant_message='Cerco con questi soli criteri.',intent=replacement)
+        usage={'provider':'rules','model':'explicit-filter-v1','input_tokens':0,'output_tokens':0}
+        retrieval={}
+    else:
+        try:
+            async with asyncio.timeout(35):
+                retrieval=await initial_context(db,payload.message,previous['intent'],owner,vocab)
+                saved_refs=next((m.get('catalog_references') for m in reversed(previous['conversation']) if m.get('catalog_references')),[])
+                retrieval['previous_references']=saved_refs
+                record=timings.get()
+                if record is not None:record['prepare']=(perf_counter()-preparation_started)*1000
+                if lease:await chat_ops.before_model(db,lease)
+                operation,usage=await converse(payload.message,previous['conversation'],previous['intent'],prefs.model_dump(mode='json'),vocab,selected,proposed,retrieval)
+                if operation.operation=='lookup':
+                    if operation.lookup.action=='candidates' and not operation.lookup.intent:
+                        operation.lookup.intent=operation.intent or DiscoveryIntent.model_validate(previous['intent'])
+                    if operation.lookup.intent:await validate_generated_terms(db,operation.lookup.intent)
+                    retrieval=await execute_lookup(db,operation.lookup,owner,before_external=db.rollback) if lease else await execute_lookup(db,operation.lookup,owner)
+                    if lease:await chat_ops.before_model(db,lease)
+                    operation,second_usage=await converse(payload.message,previous['conversation'],previous['intent'],prefs.model_dump(mode='json'),vocab,selected,proposed,retrieval,False)
+                    usage={'provider':usage['provider'],'model':usage['model'],'steps':2,'input_tokens':(usage.get('input_tokens') or 0)+(second_usage.get('input_tokens') or 0),'output_tokens':(usage.get('output_tokens') or 0)+(second_usage.get('output_tokens') or 0)}
+        except TimeoutError:raise HTTPException(504,detail={'code':'ai_timeout'}) from None
+    if lease:await chat_ops.before_apply(db,lease)
+    if operation.preference_proposal:await validate_generated_terms(db,operation.preference_proposal)
+    next_intent=operation.intent.model_dump(mode='json') if operation.operation=='update_intent' else previous['intent']
+    parsed=DiscoveryIntent.model_validate(next_intent)
+    import re
+    refs=retrieval.get('references') or []
+    if operation.operation=='update_intent' and len(refs)==1 and re.search(r'(?i)pi[uù] breve|pi[uù] corto|meno lungo',payload.message):
+        duration=refs[0].get('runtime_minutes') if parsed.category=='movie' else refs[0].get('episode_runtime_minutes')
+        if isinstance(duration,int) and duration>5:parsed.max_minutes=min(parsed.max_minutes or 360,duration-1)
+    previous_intent=DiscoveryIntent.model_validate(previous['intent'])
+    await validate_generated_terms(db,parsed)
+    # A model cannot grant itself permission to bypass a durable explicit exclusion.
+    import re
+    pending=next((m.get('constraint_conflict') for m in reversed(previous['conversation']) if m.get('role')=='assistant'),None)
+    consent=bool(pending and re.search(r"(?i)^(s[iì]|confermo|va bene|ok)\b",payload.message.strip()))
+    from app.discovery.genres import genre_keys
+    same_search=replacement is None and parsed.category==previous_intent.category and set(parsed.genres)==set(previous_intent.genres)
+    inherited=previous_intent.override_blocked_genres if same_search else []
+    granted=[g for g in (pending if consent else []) if any(genre_keys(g)&genre_keys(requested) for requested in parsed.genres)]
+    parsed.override_blocked_genres=list(dict.fromkeys([*inherited,*granted]))
+    conflict={b for b in prefs.blocked_genres if any(genre_keys(g)&genre_keys(b) for g in parsed.genres) and not any(genre_keys(o)&genre_keys(b) for o in parsed.override_blocked_genres)} if operation.operation=='update_intent' else set()
+    changed=operation.operation=='more' or (operation.operation=='update_intent' and parsed!=previous_intent)
+    next_intent=parsed.model_dump(mode='json')
+    assistant=operation.assistant_message
+    if changed:
+        import re
+        if re.search(r'(?i)(ho (aggiornat|salvat|modificat|filtrat|impostat)|proposte.{0,20}aggiornat|ecco.{0,30}(altre|nuove|proposte))',assistant):
+            assistant=' '.join(re.findall(r'[^.!?]*\?',assistant)).strip() or 'Ho raccolto i criteri; le proposte appariranno dopo il caricamento del Feed.'
+    history=[dict(entry,proposal_status='superseded') if operation.preference_proposal and entry.get('preference_proposal') and not entry.get('proposal_status') else dict(entry) for entry in previous['conversation']]
+    assistant_entry={'role':'assistant','content':assistant}
+    if conflict:
+        changed=False;next_intent=previous['intent']
+        assistant_entry={'role':'assistant','content':'Hai escluso sempre '+', '.join(sorted(conflict))+'. Vuoi fare un’eccezione soltanto per questa ricerca?','constraint_conflict':sorted(conflict)}
+        assistant=assistant_entry['content']
+    if operation.operation=='clarify' and operation.exception_genres:
+        proposed=[b for b in prefs.blocked_genres if any(genre_keys(b)&genre_keys(g) for g in operation.exception_genres)]
+        if proposed:assistant_entry['constraint_conflict']=proposed
+    if refs:assistant_entry['catalog_references']=refs[:6]
+    if operation.preference_proposal:assistant_entry['preference_proposal']=operation.preference_proposal.model_dump(mode='json')
+    conversation=[*history,{'role':'user','content':redact(payload.message)},assistant_entry]
+    updated=await store.update(db,owner,previous,next_intent,conversation,recompute=changed,reset=operation.operation=='more',skip_seen=operation.operation=='more')
+    response={'state':store.public_state(updated),'operation':operation.operation,'preference_proposal':operation.preference_proposal.model_dump(mode='json') if operation.preference_proposal else None,
+      'usage':usage,'feed_updated':changed,'assistant_message':assistant}
+    if lease:await chat_ops.complete(db,lease,response)
+    with span('commit'):await db.commit()
+    return response

@@ -1,32 +1,37 @@
+import {NavigationBar} from '@/components/NavigationBar';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {visual} from '@/config/visual';
+import {theme} from '@/config/theme';
 import { Tabs } from 'expo-router';
-import { Bookmark, Search, Sparkles } from 'lucide-react-native';
+import { Bookmark, Search, Sparkles, User } from 'lucide-react-native';
 
 export default function TabsLayout() {
+  const insets=useSafeAreaInsets();
   return (
     <Tabs
+      tabBar={({state,navigation})=><NavigationBar active={state.routes[state.index].name} bottomInset={insets.bottom} onLongSelect={key=>{const route=state.routes.find(r=>r.name===key);if(route)navigation.emit({type:'tabLongPress',target:route.key});}} onSelect={key=>{const route=state.routes.find(r=>r.name===key);if(!route)return;const event=navigation.emit({type:'tabPress',target:route.key,canPreventDefault:true});if(state.routes[state.index].key!==route.key&&!event.defaultPrevented)navigation.navigate(route.name,route.params);}}/>}
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          position: 'absolute',
-          left: 14,
-          right: 14,
-          bottom: 8,
-          height: 56,
-          borderRadius: 28,
-          backgroundColor: 'rgba(20,24,32,0.88)',
+          height: 72+insets.bottom,
+          paddingBottom: Math.max(4,insets.bottom),
+          paddingTop:4,
+          backgroundColor: theme.colors.surface,
           borderTopColor: 'rgba(255,255,255,0.07)',
           borderWidth: 1,
           borderColor: 'rgba(255,255,255,0.07)'
         },
         tabBarActiveTintColor: '#D6FF3F',
-        tabBarInactiveTintColor: '#7D8491',
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '800' }
+        tabBarInactiveTintColor: theme.colors.muted,
+        tabBarIconStyle: {height:24,width:24},
+        tabBarLabelPosition:'below-icon',
+        tabBarLabelStyle: { fontFamily:visual.font, fontSize: 12, lineHeight:18, fontWeight: '600' }
       }}
     >
-      <Tabs.Screen name="feed" options={{ title: 'Scelte', tabBarIcon: ({ color }) => <Sparkles color={color} size={22} /> }} />
-      <Tabs.Screen name="search" options={{ title: 'Scopri', tabBarIcon: ({ color }) => <Search color={color} size={22} /> }} />
+      <Tabs.Screen name="feed" options={{ title: 'Scopri', tabBarIcon: ({ color }) => <Sparkles color={color} size={22} /> }} />
+      <Tabs.Screen name="search" options={{ title: 'Per te', tabBarIcon: ({ color }) => <Search color={color} size={22} /> }} />
       <Tabs.Screen name="favorites" options={{ title: 'Vault', tabBarIcon: ({ color }) => <Bookmark color={color} size={22} /> }} />
-      <Tabs.Screen name="profile" options={{ href: null }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profilo',tabBarIcon: ({color})=><User color={color} size={22}/> }} />
     </Tabs>
   );
 }

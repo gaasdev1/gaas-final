@@ -1,21 +1,31 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_user
+from app.config.beta import ACTIVE_STORAGE_TYPES
 from app.db import get_db
 from app.models.entities import Content, Profile, Watchlist
 from app.schemas import ContentOut
+
+from pydantic import BaseModel,ConfigDict
+from app.discovery.catalog import catalog_cards
 
 router = APIRouter(prefix="/favorites", tags=["favorites"])
 
 
 @router.post("/{content_id}")
 async def add_favorite(content_id: UUID, user: Profile = Depends(current_user), db: AsyncSession = Depends(get_db)) -> dict:
-    stmt = insert(Watchlist).values(user_id=user.id, content_id=content_id).on_conflict_do_nothing(
+    await db.execute(text('SELECT id FROM profiles WHERE id=:user FOR UPDATE'),{'user':user.id})
+    content=await db.get(Content,content_id)
+    if not content or content.type not in ACTIVE_STORAGE_TYPES:raise HTTPException(404,detail={'code':'content_not_available'})
+    from app.discovery.consumption import consumed_sql
+    from app.discovery.store import capabilities
+    consumed=bool(await db.scalar(text('SELECT EXISTS(SELECT 1 FROM ('+consumed_sql((await capabilities(db))['guided_ready'],False)+') consumed WHERE content_id=:content)'),{'user':user.id,'content':content_id}))
+    stmt = insert(Watchlist).values(user_id=user.id, content_id=content_id,watched=consumed).on_conflict_do_nothing(
         constraint="watchlist_user_id_content_id_key"
     )
     await db.execute(stmt)
@@ -23,10 +33,26 @@ async def add_favorite(content_id: UUID, user: Profile = Depends(current_user), 
     return {"ok": True}
 
 
-@router.get("", response_model=list[ContentOut])
-async def favorites(user: Profile = Depends(current_user), db: AsyncSession = Depends(get_db)) -> list[Content]:
-    rows = await db.scalars(select(Content).join(Watchlist, Watchlist.content_id == Content.id).where(Watchlist.user_id == user.id))
-    return list(rows.all())
+@router.get("")
+async def favorites(user: Profile = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    rows=(await db.execute(text("SELECT w.content_id,w.watched,s.decision_kind,COALESCE(s.decision_version,0) decision_version FROM watchlist w JOIN content c ON c.id=w.content_id LEFT JOIN swipes s ON s.user_id=w.user_id AND s.content_id=w.content_id WHERE w.user_id=:user AND c.type IN ('movie','tv','series') ORDER BY w.added_at DESC,w.content_id LIMIT 1000"),{'user':user.id})).mappings().all()
+    cards={c['id']:c for _,c in await catalog_cards(db,[r['content_id'] for r in rows])}
+    return [{**cards[str(r['content_id'])],**dict(r),'content_id':str(r['content_id']),'saved':True} for r in rows if str(r['content_id']) in cards]
+
+class Watched(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    watched:bool
+
+@router.put('/{content_id}/watched')
+async def mark_watched(content_id:UUID,payload:Watched,user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db)):
+    await db.execute(text('SELECT id FROM profiles WHERE id=:user FOR UPDATE'),{'user':user.id})
+    row=await db.scalar(select(Watchlist).where(Watchlist.user_id==user.id,Watchlist.content_id==content_id))
+    if not row:raise HTTPException(404,detail={'code':'not_saved'})
+    judged=await db.scalar(text("SELECT EXISTS(SELECT 1 FROM swipes WHERE user_id=:user AND content_id=:content AND decision_kind IN ('watched_liked','watched_disliked'))"),{'user':user.id,'content':content_id})
+    if not payload.watched and judged:raise HTTPException(409,detail={'code':'judgment_preserved','message':'Un giudizio già espresso resta conservato; puoi modificarlo dalla sezione Guardati.'})
+    from app.discovery.consumption import mark
+    from uuid import uuid4
+    return await mark(db,user.id,content_id,payload.watched,uuid4())
 
 
 @router.delete("/{content_id}")

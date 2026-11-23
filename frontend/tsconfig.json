@@ -6,6 +6,7 @@
     "paths": {
       "@/*": ["./*"]
     }
-  }
+  },
+  "exclude": ["node_modules", "build", "dist", "babel.config.js", "metro.config.js", "jest.config.js"]
 }
 

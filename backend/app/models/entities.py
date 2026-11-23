@@ -58,7 +58,7 @@ class ContentTag(Base):
 
 class Content(Base):
     __tablename__ = "content"
-    __table_args__ = (UniqueConstraint("source", "external_id", name="content_source_external_id_key"),)
+    __table_args__ = (UniqueConstraint("source", "type", "external_id", name="content_source_type_external_id_key"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     type: Mapped[str] = mapped_column(String, index=True)
@@ -93,7 +93,8 @@ class Content(Base):
 
     @property
     def content_type(self) -> str:
-        return self.type
+        from app.config.beta import canonical_category
+        return canonical_category(self.type)
 
     @property
     def genres(self) -> list[str]:
