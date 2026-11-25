@@ -1,10 +1,29 @@
-import {Text,View,useWindowDimensions} from 'react-native';
-import {Bookmark} from 'lucide-react-native';
-import {TitleTile,Button,SoftEntry,Poster,QuietAction,uiStyles as s} from './MobileUI';
+import {useEffect,useRef,useState} from 'react';
+import {PresentationPop} from './PresentationPop';
+import {Text,View} from 'react-native';
+import {Bookmark,CheckCircle2} from 'lucide-react-native';
+import {TitleTile,Button,QuietAction,uiStyles as s} from './MobileUI';
+import {CinematicPoster,CinemaGroup,SkipMatchReveal,useMatchCinema} from './MatchCinema';
+import {uniqueGenres,genreLabel} from '@/services/genres';
+import {summarizeOffers} from '@/config/platforms';
 import {visual as v} from '@/config/visual';
 import type {Content} from '@/types/content';
-export function MatchSelection({items,chosenId,busy,canChoose,onChoose,onOpen,onSave,onReason}:{items:{item:Content;reason:string}[];chosenId?:string|null;busy:boolean;canChoose:boolean;onChoose:(item:Content)=>void;onOpen:(item:Content)=>void;onSave:(item:Content)=>void;onReason:(reason:string)=>void}){
- const {width}=useWindowDimensions(),first=items[0];
- return <SoftEntry>{first&&<View style={{alignItems:'center',gap:16,paddingBottom:16}}><Text style={{fontFamily:v.font,fontSize:12,lineHeight:18,color:v.colors.accent,letterSpacing:2}}>{chosenId===first.item.id?'SCELTA CONFERMATA':'LA PRIMA PROPOSTA'}</Text><Poster item={first.item} width={Math.min(230,width*.54)}/><Text style={[s.title,{textAlign:'center',maxWidth:520}]}>{first.item.title}</Text><Text style={s.muted}>{[first.item.release_year,first.item.content_type==='tv'?'Serie TV':'Film'].filter(Boolean).join(' · ')}</Text><Text numberOfLines={3} style={[s.body,{textAlign:'center',maxWidth:520}]}>{first.reason}</Text><View style={{width:'100%',maxWidth:440,gap:8}}>{canChoose&&<Button primary disabled={busy} label="Scelgo questo titolo" onPress={()=>onChoose(first.item)}/>}<View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',flexWrap:'wrap',gap:8}}><QuietAction label="Perché questa proposta?" onPress={()=>onReason(first.reason)}/><QuietAction label="Salva nel Vault" disabled={busy} onPress={()=>onSave(first.item)} icon={<Bookmark size={22} color={v.colors.text}/>}/><QuietAction label="Dettagli" onPress={()=>onOpen(first.item)}/></View></View></View>}
- <View style={{width:'100%',gap:16,alignItems:'stretch'}}>{items.slice(1,3).map(({item,reason},index)=><View key={item.id} style={{width:'100%'}}><TitleTile item={item} status={chosenId===item.id?'Scelta confermata':`Alternativa ${index+1}`} reason={reason} onOpen={()=>onOpen(item)} onSave={()=>onSave(item)} disabled={busy}>{canChoose&&<Button disabled={busy} label="Scelgo questo titolo" onPress={()=>onChoose(item)}/>}<QuietAction label="Perché questa proposta?" onPress={()=>onReason(reason)}/></TitleTile></View>)}</View>{!items.length&&<Text style={s.muted}>Nessuna proposta con questi criteri.</Text>}</SoftEntry>;
+export function MatchSelection({items,chosenId,busy,canChoose,onChoose,onOpen,onSave,onReason,reveal:animateReveal=true}:{reveal?:boolean;items:{item:Content;reason:string}[];chosenId?:string|null;busy:boolean;canChoose:boolean;onChoose:(item:Content)=>void;onOpen:(item:Content)=>void;onSave:(item:Content)=>void;onReason:(reason:string)=>void}){
+ const first=items.find(x=>x.item.id===chosenId)??items[0],chosen=items.find(x=>x.item.id===chosenId);
+ const cinema=useMatchCinema(animateReveal&&!chosenId&&!!first);
+ const previous=useRef(chosenId),[confirmation,setConfirmation]=useState(0);
+ useEffect(()=>{if(chosenId&&!previous.current)setConfirmation(n=>n+1);previous.current=chosenId;},[chosenId]);
+ const act=(callback:()=>void)=>{cinema.settle();callback();};
+ const duration=first?.item.content_type==='tv'?first.item.episode_runtime_minutes:first?.item.runtime_minutes;
+ return <View testID="match-selection" style={{gap:24}}>
+ {chosen&&<PresentationPop event={confirmation}><View accessibilityLiveRegion="polite" style={{flexDirection:'row',alignItems:'center',gap:10,padding:14,borderRadius:16,backgroundColor:'#222B18'}}><CheckCircle2 size={24} color={v.colors.accent}/><View style={{flex:1,gap:2}}><Text style={[s.label,{color:v.colors.accent}]}>Scelta confermata</Text><Text style={s.muted}>{chosen.item.title}</Text></View></View></PresentationPop>}
+ <SkipMatchReveal cinema={cinema}/>
+ {first&&<View style={{alignItems:'center',gap:16}}>
+ <PresentationPop event={confirmation}><CinematicPoster item={first.item} cinema={cinema}/></PresentationPop>
+ <CinemaGroup cinema={cinema} kind="heading" visible={cinema.stage>=1} style={{alignItems:'center',gap:8}}><Text style={{fontFamily:v.font,fontSize:12,lineHeight:18,color:v.colors.accent,letterSpacing:3}}>{first.item.content_type==='tv'?'LA TUA PROSSIMA SERIE':'IL TUO PROSSIMO FILM'}</Text><Text style={[s.title,{textAlign:'center',maxWidth:520,fontSize:30,lineHeight:36,fontWeight:'700'}]}>{first.item.title}</Text></CinemaGroup>
+ <CinemaGroup cinema={cinema} kind="metadata" visible={cinema.stage>=2} style={{alignItems:'center',gap:4}}><Text style={s.muted}>{[first.item.release_year,first.item.content_type==='tv'?'Serie TV':'Film',duration?duration+' min'+(first.item.content_type==='tv'?'/ep.':''):null].filter(Boolean).join(' · ')}</Text><Text style={s.muted}>{uniqueGenres(first.item.genres).slice(0,3).map(genreLabel).join(' · ')}</Text><Text style={[s.muted,{textAlign:'center'}]}>{summarizeOffers(first.item.availability??[],[],(first.item.availability??[]).map(offer=>offer.provider_id))}</Text></CinemaGroup>
+ <CinemaGroup cinema={cinema} kind="reason" visible={cinema.stage>=3}><Text numberOfLines={3} style={[s.body,{textAlign:'center',maxWidth:520}]}>{first.reason}</Text></CinemaGroup>
+ <CinemaGroup cinema={cinema} kind="actions" visible={cinema.stage>=4} style={{width:'100%',maxWidth:440,gap:8}}>{canChoose&&<Button primary disabled={busy} label="Scelgo questo titolo" onPress={()=>act(()=>onChoose(first.item))}/>}<View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',flexWrap:'wrap',gap:8}}><QuietAction label="Perché per me?" onPress={()=>act(()=>onReason(first.reason))}/><QuietAction label="Salva nel Vault" disabled={busy} onPress={()=>act(()=>onSave(first.item))} icon={<Bookmark size={22} color={v.colors.text}/>}/><QuietAction label="Dettagli" onPress={()=>act(()=>onOpen(first.item))}/></View></CinemaGroup></View>}
+ <CinemaGroup cinema={cinema} kind="alternatives" visible={cinema.stage>=5} style={{gap:16}}>{items.length>1&&<Text style={[s.label,{color:v.colors.muted,letterSpacing:2}]}>UN'ALTRA POSSIBILITÀ</Text>}{items.filter(x=>x.item.id!==first?.item.id).map(({item,reason},index)=><View key={item.id} style={chosenId===item.id?{borderLeftWidth:3,borderColor:v.colors.accent,paddingLeft:12}:undefined}><TitleTile item={item} status={chosenId===item.id?'Scelta confermata':'Alternativa '+(index+1)} reason={reason} onOpen={()=>act(()=>onOpen(item))} onSave={()=>act(()=>onSave(item))} disabled={busy}>{canChoose&&<Button disabled={busy} label="Scelgo questo titolo" onPress={()=>act(()=>onChoose(item))}/>}<QuietAction label="Perché per me?" onPress={()=>act(()=>onReason(reason))}/></TitleTile></View>)}</CinemaGroup>
+ {!items.length&&<Text style={s.muted}>Nessuna proposta con questi criteri.</Text>}</View>;
 }

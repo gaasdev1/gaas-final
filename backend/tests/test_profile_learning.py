@@ -1,3 +1,4 @@
+from app.discovery import store
 import os,unittest,json
 from uuid import uuid4
 from sqlalchemy import text
@@ -93,6 +94,37 @@ class ProfileLearningTests(unittest.IsolatedAsyncioTestCase):
   response=await profile(self.user,self.db,True)
   self.assertEqual(response['id'],self.user.id);self.assertEqual(response['discovery_bootstrap']['state']['feed_revision'],self.state['feed_revision'])
   self.assertTrue(response['discovery_bootstrap']['page']['items'])
+
+ async def test_identity_full_positive_history_replacement_and_owner(self):
+  from app.discovery.personality import read_identities
+  for content in self.docs[:5]:await save_decision(self.db,self.user.id,content,'watched_liked',uuid4(),0)
+  value=(await profile_summary(self.db,self.user.id))['taste_identities']
+  self.assertEqual(len(value),1);self.assertEqual(value[0]['count'],5)
+  self.assertEqual(set(value[0]['content_ids']),set(map(str,self.docs[:5])))
+  self.assertEqual(await read_identities(self.db,uuid4()),[])
+  await save_decision(self.db,self.user.id,self.docs[0],'watched_disliked',uuid4(),1)
+  self.assertEqual((await profile_summary(self.db,self.user.id))['taste_identities'],[])
+ async def test_avatar_commits_to_existing_column_and_reads_back(self):
+  from app.api.routes.profile import change_avatar,AvatarChoice
+  result=await change_avatar(AvatarChoice(avatar_id='dragon'),self.user,self.db)
+  self.assertTrue(result['ok'])
+  async with self.sessions() as read:
+   self.assertEqual(await read.scalar(text('SELECT avatar_url FROM profiles WHERE id=:u'),{'u':self.user.id}),'gaas-avatar:dragon')
+
+ async def test_historical_unknown_and_alias_conflict_survive_an_unchanged_save(self):
+  from app.discovery.signals import preference_revision
+  current=DurablePreferences(favorite_genres=['Comedy','Genere storico sconosciuto'],avoid_genres=['Commedia'])
+  await self.db.execute(text('UPDATE user_preferences SET discovery_settings=CAST(:p AS jsonb) WHERE user_id=:u'),{'p':json.dumps(current.model_dump(mode='json')),'u':self.user.id});await self.db.commit();self.db.info.pop('gaas_preferences',None)
+  before=await store.state(self.db,self.user.id)
+  result=await save_preferences(current.model_copy(deep=True),self.user,self.db,x_preferences_version=preference_revision(current))
+  self.assertEqual(result['preferences'],current);self.assertEqual(result['state']['version'],before['version'])
+  saved=await self.db.scalar(text('SELECT discovery_settings FROM user_preferences WHERE user_id=:u'),{'u':self.user.id})
+  self.assertIn('Genere storico sconosciuto',saved['favorite_genres']);self.assertEqual(saved['avoid_genres'],['Commedia'])
+ async def test_new_alias_conflict_and_new_unknown_are_rejected(self):
+  from fastapi import HTTPException
+  for payload in [DurablePreferences(favorite_genres=['Documentary'],avoid_genres=['Documentario']),DurablePreferences(favorite_genres=['Nuovo genere inventato'])]:
+   with self.assertRaises(HTTPException) as error:await save_preferences(payload,self.user,self.db)
+   self.assertEqual(error.exception.status_code,422);await self.db.rollback();await self.db.refresh(self.user)
 
 class HistoricalProfileRules(unittest.TestCase):
  def test_legacy_fallback_keeps_only_active_categories_and_recognized_genres(self):

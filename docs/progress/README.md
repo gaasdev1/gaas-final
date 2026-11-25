@@ -2,6 +2,22 @@
 
 Archivio dei rapporti canonici, con riferimenti personali rimossi. Le copie precedenti degli stessi documenti, log, credenziali e dati privati restano locali.
 
+- [Vault UI e motion design — 25 novembre 2026](GAAS-vault-motion-2026-11-25.md)
+
+- [Phase 02 Swipe e Match cinematografici — 25 novembre 2026](GAAS-swipe-match-motion-phase02-2026-11-25.md)
+
+- [Phase 01 Profilo e motion design — 25 novembre 2026](GAAS-profile-motion-phase01-2026-11-25.md)
+
+- [Generi e percorso reale — 25 novembre 2026](GAAS-consolidamento-generi-percorso-2026-11-25.md)
+
+- [Copy prompt 60fps — acquisizione e accesso richiesto, 24 novembre 2026](GAAS-copy-prompts-60fps-2026-11-24.md)
+
+- [Match e Profilo personale — 24 novembre 2026](GAAS-match-profilo-2026-11-24.md)
+
+- [Direzione artistica e movimento — checkpoint 24 novembre 2026](GAAS-direzione-artistica-motion-2026-11-24.md)
+
+- [Consolidamento finale — 24 novembre 2026](GAAS-consolidamento-finale-2026-11-24.md)
+
 - [GAAS-BETA-FILM-SERIE-TV](GAAS-BETA-FILM-SERIE-TV.md)
 - [GAAS-COLLAUDO-VISIVO-2026-11-20](GAAS-COLLAUDO-VISIVO-2026-11-20.md)
 - [GAAS-CORREZIONE-SCOPRI-PROFILO-2026-11-19](GAAS-CORREZIONE-SCOPRI-PROFILO-2026-11-19.md)

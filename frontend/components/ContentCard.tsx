@@ -1,3 +1,4 @@
+import {uniqueGenres,genreLabel} from '@/services/genres';
 import {theme as ui} from '@/config/theme';
 import {useState,useEffect,useRef} from 'react';
 import {recordUIEvent} from '@/services/diagnostics';
@@ -68,7 +69,7 @@ function emotionalCopy(item: Content) {
 
 function aiSignals(item: Content) {
   const duration=item.content_type==='tv'?item.episode_runtime_minutes:item.runtime_minutes;
-  return [duration?`${duration} minuti${item.content_type==='tv'?' per episodio':''}`:'Durata non disponibile',item.genres.length?'Generi: '+item.genres.slice(0,3).join(', '):'Generi non disponibili'];
+  return [duration?`${duration} minuti${item.content_type==='tv'?' per episodio':''}`:'Durata non disponibile',item.genres.length?'Generi: '+uniqueGenres(item.genres).slice(0,3).map(genreLabel).join(', '):'Generi non disponibili'];
 }
 
 export function ContentCard({ item, onPlatformOpen, onHold,diagnosticContext }: { diagnosticContext?:{revision:number;card_index:number};item: Content; onPlatformOpen?: () => void; onHold?: () => void }) {
@@ -132,7 +133,7 @@ export function ContentCard({ item, onPlatformOpen, onHold,diagnosticContext }: 
             })}
           </View>
         </View>
-        <Text style={styles.summary}>{item.content_type==='tv'?'Per episodio: ':''}{(item.content_type==='tv'?item.episode_runtime_minutes:item.runtime_minutes)??'Durata non disponibile'}{(item.content_type==='tv'?item.episode_runtime_minutes:item.runtime_minutes)?' min':''} · {(item.genres??[]).slice(0,3).join(', ')}</Text>
+        <Text style={styles.summary}>{item.content_type==='tv'?'Per episodio: ':''}{(item.content_type==='tv'?item.episode_runtime_minutes:item.runtime_minutes)??'Durata non disponibile'}{(item.content_type==='tv'?item.episode_runtime_minutes:item.runtime_minutes)?' min':''} · {uniqueGenres(item.genres??[]).slice(0,3).map(genreLabel).join(', ')}</Text>
 
 
         {expanded&&<ContentDetails item={item} onClose={()=>setExpanded(false)}/>}
@@ -168,7 +169,7 @@ export function ContentDetails({item,onClose}:{item:Content;onClose:()=>void}){
               <Text style={styles.detailValue}>{item.rating ? item.rating.toFixed(1) : 'N/D'}</Text>
             </View>
             <View style={styles.tagRow}>
-              {[...(item.genres ?? []), ...(item.moods ?? [])].slice(0, 5).map((tag) => (
+              {[...uniqueGenres(item.genres ?? []).map(genreLabel), ...(item.moods ?? [])].slice(0, 5).map((tag) => (
                 <Text key={tag} style={styles.tag}>{tag}</Text>
               ))}
             </View>

@@ -16,9 +16,9 @@ from app.discovery.contracts import DiscoveryIntent,DurablePreferences,IntentUpd
 
 router=APIRouter(prefix='/discovery',tags=['discovery'])
 _terms_diagnostics_left=50
-async def validate_generated_terms(db,value):
+async def validate_generated_terms(db,value,retained=None):
     global _terms_diagnostics_left
-    try:await store.validate_terms(db,value)
+    try:await store.validate_terms(db,value,retained=retained)
     except HTTPException as error:
         if error.status_code!=422:raise
         reason=error.detail.get('code') if isinstance(error.detail,dict) else 'invalid_terms'
@@ -115,13 +115,15 @@ async def preferences(user:Profile=Depends(current_user),db:AsyncSession=Depends
 
 @router.put('/preferences')
 async def save_preferences(payload:DurablePreferences,user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db),x_discovery_version:int|None=Header(default=None),x_preferences_version:str|None=Header(default=None)):
-    previous=await store.state(db,user.id);await store.validate_terms(db,payload)
+    previous=await store.state(db,user.id)
     current=await store.preferences(db,user.id)
+    await store.validate_terms(db,payload,retained=current)
+    from app.discovery.genres import equivalent_preferences
     from app.discovery.signals import preference_revision
     if isinstance(x_preferences_version,str) and x_preferences_version!=preference_revision(current):raise HTTPException(409,detail={'code':'stale_preferences'})
-    if payload==current:
+    if equivalent_preferences(payload,current):
         pending=[m for m in previous['conversation'] if m.get('preference_proposal') and not m.get('proposal_status')]
-        if pending and DurablePreferences.model_validate(pending[-1]['preference_proposal'])==payload:
+        if pending and equivalent_preferences(DurablePreferences.model_validate(pending[-1]['preference_proposal']),payload):
             if isinstance(x_discovery_version,int) and x_discovery_version!=previous['version']:raise HTTPException(409,detail={'code':'stale_discovery'})
             history=[dict(m,proposal_status='accepted') if m in pending else dict(m) for m in previous['conversation']]
             updated=await store.update(db,user.id,previous,previous['intent'],history,recompute=False);await db.commit()
@@ -130,11 +132,11 @@ async def save_preferences(payload:DurablePreferences,user:Profile=Depends(curre
     if isinstance(x_discovery_version,int):
         if x_discovery_version!=previous['version']:raise HTTPException(409,detail={'code':'stale_discovery'})
         pending=[m for m in previous['conversation'] if m.get('preference_proposal') and not m.get('proposal_status')]
-        if not pending or DurablePreferences.model_validate(pending[-1]['preference_proposal'])!=payload:raise HTTPException(409,detail={'code':'stale_preference_proposal'})
+        if not pending or not equivalent_preferences(DurablePreferences.model_validate(pending[-1]['preference_proposal']),payload):raise HTTPException(409,detail={'code':'stale_preference_proposal'})
     await db.execute(text('''INSERT INTO user_preferences(id,user_id,discovery_settings) VALUES(:id,:user,CAST(:settings AS jsonb))
       ON CONFLICT(user_id) DO UPDATE SET discovery_settings=EXCLUDED.discovery_settings,updated_at=now()'''),{'id':uuid4(),'user':user.id,'settings':json.dumps(payload.model_dump(mode='json'))})
     db.info.setdefault('gaas_preferences',{})[str(user.id)]=payload.model_copy(deep=True)
-    history=[dict(entry,proposal_status='accepted' if DurablePreferences.model_validate(entry['preference_proposal'])==payload else 'superseded') if entry.get('preference_proposal') and not entry.get('proposal_status') else dict(entry) for entry in previous['conversation']]
+    history=[dict(entry,proposal_status='accepted' if equivalent_preferences(DurablePreferences.model_validate(entry['preference_proposal']),payload) else 'superseded') if entry.get('preference_proposal') and not entry.get('proposal_status') else dict(entry) for entry in previous['conversation']]
     history.append({'role':'assistant','content':'Preferenze permanenti aggiornate e confermate dall’utente.'})
     next_intent=dict(previous['intent'])
     from app.discovery.genres import genre_keys
@@ -213,7 +215,14 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None):
     from app.discovery.search import initial_context,execute_lookup
     import asyncio
     replacement=explicit_filter_replacement(payload.message,previous['intent'],vocab)
-    if replacement:
+    pending_proposal=any(m.get('preference_proposal') and not m.get('proposal_status') for m in previous['conversation'])
+    import re
+    decline=pending_proposal and re.fullmatch(r"(?:rifiuto|annulla) (?:questa|la) proposta[.!]?",payload.message.strip(),re.I)
+    if decline:
+        from app.discovery.contracts import ChatOperation
+        operation=ChatOperation(operation='decline_preference',assistant_message='Proposta annullata. I tuoi gusti e la ricerca restano invariati.')
+        usage={'provider':'rules','model':'explicit-consent-v1','input_tokens':0,'output_tokens':0};retrieval={}
+    elif replacement:
         from app.discovery.contracts import ChatOperation
         operation=ChatOperation(operation='update_intent',assistant_message='Cerco con questi soli criteri.',intent=replacement)
         usage={'provider':'rules','model':'explicit-filter-v1','input_tokens':0,'output_tokens':0}
@@ -238,7 +247,7 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None):
                     usage={'provider':usage['provider'],'model':usage['model'],'steps':2,'input_tokens':(usage.get('input_tokens') or 0)+(second_usage.get('input_tokens') or 0),'output_tokens':(usage.get('output_tokens') or 0)+(second_usage.get('output_tokens') or 0)}
         except TimeoutError:raise HTTPException(504,detail={'code':'ai_timeout'}) from None
     if lease:await chat_ops.before_apply(db,lease)
-    if operation.preference_proposal:await validate_generated_terms(db,operation.preference_proposal)
+    if operation.preference_proposal:await validate_generated_terms(db,operation.preference_proposal,retained=prefs)
     next_intent=operation.intent.model_dump(mode='json') if operation.operation=='update_intent' else previous['intent']
     parsed=DiscoveryIntent.model_validate(next_intent)
     import re
@@ -252,8 +261,8 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None):
     import re
     pending=next((m.get('constraint_conflict') for m in reversed(previous['conversation']) if m.get('role')=='assistant'),None)
     consent=bool(pending and re.search(r"(?i)^(s[iì]|confermo|va bene|ok)\b",payload.message.strip()))
-    from app.discovery.genres import genre_keys
-    same_search=replacement is None and parsed.category==previous_intent.category and set(parsed.genres)==set(previous_intent.genres)
+    from app.discovery.genres import genre_keys,genre_id
+    same_search=replacement is None and parsed.category==previous_intent.category and {genre_id(g) for g in parsed.genres}=={genre_id(g) for g in previous_intent.genres}
     inherited=previous_intent.override_blocked_genres if same_search else []
     granted=[g for g in (pending if consent else []) if any(genre_keys(g)&genre_keys(requested) for requested in parsed.genres)]
     parsed.override_blocked_genres=list(dict.fromkeys([*inherited,*granted]))
@@ -266,6 +275,8 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None):
         if re.search(r'(?i)(ho (aggiornat|salvat|modificat|filtrat|impostat)|proposte.{0,20}aggiornat|ecco.{0,30}(altre|nuove|proposte))',assistant):
             assistant=' '.join(re.findall(r'[^.!?]*\?',assistant)).strip() or 'Ho raccolto i criteri; le proposte appariranno dopo il caricamento del Feed.'
     history=[dict(entry,proposal_status='superseded') if operation.preference_proposal and entry.get('preference_proposal') and not entry.get('proposal_status') else dict(entry) for entry in previous['conversation']]
+    if operation.operation=='decline_preference':
+        history=[dict(entry,proposal_status='declined') if entry.get('preference_proposal') and not entry.get('proposal_status') else entry for entry in history]
     assistant_entry={'role':'assistant','content':assistant}
     if conflict:
         changed=False;next_intent=previous['intent']

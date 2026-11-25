@@ -1,3 +1,4 @@
+import {genreOptions,genreSelected,toggleGenre,uniqueGenres,genresOverlap} from '@/services/genres';
 import {PlatformSelector} from './PlatformSelector';
 import {genreLabel,visual as v} from '@/config/visual';
 import {uiStyles} from '@/components/MobileUI';
@@ -18,7 +19,7 @@ const toggle=(list:string[],value:string)=>list.includes(value)?list.filter(v=>v
 
 export function intentSummary(intent:DiscoveryIntent,platforms:{id:string;name:string}[]=[])  {
 
-  return [intent.category==='movie'?'Film':'Serie TV',...intent.moods,intent.max_minutes?`max ${intent.max_minutes} min${intent.category==='tv'?' / episodio':''}`:'',intent.min_year||intent.max_year?`Anni ${intent.min_year??'qualsiasi'}–${intent.max_year??'oggi'}`:'',intent.genres.map(genreLabel).join(', '),intent.exclude_genres.length?'Escludi: '+intent.exclude_genres.map(genreLabel).join(', '):'',intent.platform_required?'Su '+(intent.platform_ids.map(id=>platforms.find(p=>p.id===id)?.name).filter(Boolean).join(', ')||'piattaforme selezionate'):'Qualsiasi piattaforma',intent.personalization==='explore'?'Fuori dai gusti abituali':'',intent.languages.map(code=>({ko:'Lingua coreana',ja:'Lingua giapponese',it:'Lingua italiana',en:'Lingua inglese'}[code]||'Lingua '+code)).join(', '),intent.popularity==='less_known'?'Meno conosciuti':''].filter(Boolean).join(' · ');
+  return [intent.category==='movie'?'Film':'Serie TV',...intent.moods,intent.max_minutes?`max ${intent.max_minutes} min${intent.category==='tv'?' / episodio':''}`:'',intent.min_year||intent.max_year?`Anni ${intent.min_year??'qualsiasi'}–${intent.max_year??'oggi'}`:'',uniqueGenres(intent.genres).map(genreLabel).join(', '),intent.exclude_genres.length?'Escludi: '+uniqueGenres(intent.exclude_genres).map(genreLabel).join(', '):'',intent.platform_required?'Su '+(intent.platform_ids.map(id=>platforms.find(p=>p.id===id)?.name).filter(Boolean).join(', ')||'piattaforme selezionate'):'Qualsiasi piattaforma',intent.personalization==='explore'?'Fuori dai gusti abituali':'',intent.languages.map(code=>({ko:'Lingua coreana',ja:'Lingua giapponese',it:'Lingua italiana',en:'Lingua inglese'}[code]||'Lingua '+code)).join(', '),intent.popularity==='less_known'?'Meno conosciuti':''].filter(Boolean).join(' · ');
 
 }
 
@@ -30,9 +31,9 @@ export function DiscoveryFilters({intent,config,busy,onApply,onReset}:{intent:Di
 
   const patch=(values:Partial<DiscoveryIntent>)=>setDraft(current=>({...current,...values}));
 
-  function choices(values:{key:string;label:string}[],selected:string[],change:(values:string[])=>void) {return <View style={s.wrap}>{values.map(entry=><Pressable accessibilityRole="button" accessibilityState={{selected:selected.includes(entry.key),disabled:busy}} key={entry.key} disabled={busy} onPress={()=>change(toggle(selected,entry.key))} style={[s.chip,selected.includes(entry.key)&&s.selected]}><Text style={s.text}>{entry.label}</Text></Pressable>)}</View>;}
+  function choices(values:{key:string;label:string;aliases?:string[]}[],selected:string[],change:(values:string[])=>void) {return <View style={s.wrap}>{values.map(entry=><Pressable accessibilityRole="button" accessibilityState={{selected:(entry.aliases?genreSelected(selected,entry.key):selected.includes(entry.key)),disabled:busy}} key={entry.key} disabled={busy} onPress={()=>change(entry.aliases?toggleGenre(selected,entry.key):toggle(selected,entry.key))} style={[s.chip,(entry.aliases?genreSelected(selected,entry.key):selected.includes(entry.key))&&s.selected]}><Text style={s.text}>{entry.label}</Text></Pressable>)}</View>;}
 
-  async function apply() {const value=minutes?Number(minutes):null;if(value!==null&&(!Number.isInteger(value)||value<5||value>360)){setError('La durata deve essere tra 5 e 360 minuti.');return;}if(draft.platform_required&&!draft.platform_ids.length){setError('Scegli una piattaforma o rimuovi il vincolo obbligatorio.');return;}if(!draft.availability_modes.length){setError('Scegli una modalità di disponibilità.');return;}setError('');await onApply({...draft,max_minutes:value});}
+  async function apply() {const value=minutes?Number(minutes):null;if(value!==null&&(!Number.isInteger(value)||value<5||value>360)){setError('La durata deve essere tra 5 e 360 minuti.');return;}if(genresOverlap(draft.genres,draft.exclude_genres)){setError('Un genere è incluso e anche escluso: rivedi le selezioni.');return;}if(draft.platform_required&&!draft.platform_ids.length){setError('Scegli una piattaforma o rimuovi il vincolo obbligatorio.');return;}if(!draft.availability_modes.length){setError('Scegli una modalità di disponibilità.');return;}setError('');await onApply({...draft,max_minutes:value});}
 
   return <View style={s.panel}>
 
@@ -42,9 +43,9 @@ export function DiscoveryFilters({intent,config,busy,onApply,onReset}:{intent:Di
 
     <Text style={s.text}>Mood, preferenza flessibile</Text>{choices(moods.map(key=>({key,label:key})),draft.moods,moods=>patch({moods}))}
 
-    <Text style={s.text}>Generi richiesti: almeno uno</Text>{choices(config.vocabulary.genres.map(key=>({key,label:genreLabel(key)})),draft.genres,genres=>patch({genres}))}
+    <Text style={s.text}>Generi richiesti: almeno uno</Text>{choices(genreOptions(config.vocabulary,[...draft.genres,...draft.exclude_genres],[draft.category]),draft.genres,genres=>patch({genres}))}
 
-    <Text style={s.text}>Generi da escludere</Text>{choices(config.vocabulary.genres.map(key=>({key,label:genreLabel(key)})),draft.exclude_genres,exclude_genres=>patch({exclude_genres}))}
+    <Text style={s.text}>Generi da escludere</Text>{choices(genreOptions(config.vocabulary,[...draft.genres,...draft.exclude_genres],[draft.category]),draft.exclude_genres,exclude_genres=>patch({exclude_genres}))}
 
     <Text style={s.text}>{draft.category==='tv'?'Durata massima per episodio':'Durata massima del Film'} — minuti, vuoto = qualsiasi</Text>
 

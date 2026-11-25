@@ -1,8 +1,14 @@
 import {useIsFocused} from '@react-navigation/native';
-import {useFocusEffect} from 'expo-router';
+import {useFocusEffect,router} from 'expo-router';
 import {useCallback,useRef,useState} from 'react';
+import {VaultCollection} from '@/components/VaultCollection';
+import {VaultSheet,VaultDepth} from '@/components/VaultSheet';
+import {useSharedValue} from 'react-native-reanimated';
+import {Bookmark,ArrowUpRight} from 'lucide-react-native';
+import {visual as v} from '@/config/visual';
 import {AuthGate,useAuthState} from '@/components/AuthGate';
-import {ScrollView,View,Text,Pressable,StyleSheet,ActivityIndicator,useWindowDimensions} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {FlatList,View,Text,Pressable,StyleSheet,ActivityIndicator,useWindowDimensions} from 'react-native';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '@/services/api';
 import {newRequestId} from '@/services/discovery';
@@ -12,6 +18,7 @@ import type {Content} from '@/types/content';
 import {theme as t} from '@/config/theme';
 export default function Vault(){return <AuthGate mode="authenticated"><Saved/></AuthGate>;}
 function Saved(){
+ const depth=useSharedValue(0);
  const {width,fontScale}=useWindowDimensions();const [selected,setSelected]=useState<string>();
  const focused=useIsFocused(),owner=useAuthState().profile?.id;const [view,setView]=useState<'unwatched'|'watched'>('unwatched'),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);const lock=useRef(false);
  const q=useQuery({queryKey:['favorites',owner],enabled:!!owner&&focused,queryFn:async({signal})=>(await api.get<Content[]>('/favorites',{signal})).data});
@@ -24,10 +31,10 @@ function Saved(){
  }
  const items=(q.data??[]).filter(i=>!!i.watched===(view==='watched'));
  const current=q.data?.find(i=>i.id===selected);
- return <Page><Header title="Vault"/><View style={u.wrap}>{(['unwatched','watched'] as const).map(v=><Chip key={v} label={v==='watched'?'Guardati':'Da guardare'} selected={view===v} onPress={()=>setView(v)}/>)}</View>
- {notice?<Text accessibilityRole="alert" style={u.body}>{notice}</Text>:null}
- {q.isLoading&&<StateNotice loading message="Carico i tuoi titoli…"/>}{q.isError&&<StateNotice message="Non riesco a leggere il Vault." onRetry={()=>void q.refetch()}/>}{!q.isLoading&&!q.isError&&!items.length&&<StateNotice message={view==='watched'?'Qui ritrovi i titoli guardati che hai salvato.':'Salva un titolo da Scopri o Per te: lo ritroverai qui.'}/>}
- <View style={[u.wrap,{alignItems:'stretch'}]}>{items.map(item=><View key={item.id} style={{width:fontScale>1.3?'100%':width>=740?'30.8%':'48%'}}><LibraryPoster item={item} onOpen={()=>setSelected(item.id)} status={!item.watched?'Da guardare':item.decision_kind==='watched_liked'?'Apprezzato':item.decision_kind==='watched_disliked'?'Non apprezzato':'Guardato · senza giudizio'}/></View>)}</View>
- {current&&<DiscoverDetails item={current} onClose={()=>setSelected(undefined)}><View style={{gap:10}}>{!current.watched?<Button label="Già guardato" disabled={busy} onPress={()=>void update(current)}/>:<><Text style={u.heading}>Il tuo giudizio</Text><Text style={u.muted}>{current.decision_kind==='watched_liked'?'Apprezzato':current.decision_kind==='watched_disliked'?'Non apprezzato':'Nessun giudizio espresso'}</Text><View style={u.wrap}>{(['watched_liked','watched_disliked'] as const).map(k=><Button key={k} label={k==='watched_liked'?'Apprezzato':'Non apprezzato'} disabled={busy} onPress={()=>void update(current,k)}/>)}</View></>}{notice&&<Text accessibilityRole="alert" style={u.body}>{notice}</Text>}</View></DiscoverDetails>}
- </Page>;
+ const columns=fontScale>1.3?1:width>=740?3:2,tileWidth=(Math.min(width,700)-32-12*(columns-1))/columns;
+ return <SafeAreaView edges={['top','left','right']} style={u.screen}><View style={{flex:1,minHeight:0,width:'100%',maxWidth:700,alignSelf:'center'}}>
+ <VaultDepth progress={depth} open={!!current}><VaultCollection items={items} owner={owner??''} view={view} ready={q.data!==undefined} focused={focused} columns={columns} tileWidth={tileWidth} modalOpen={!!current} onOpen={item=>setSelected(item.id)} header={<View style={{gap:20}}><Header title="Vault" action={<Bookmark size={24} color={v.colors.accent}/>}/><View style={u.wrap}>{(['unwatched','watched'] as const).map(v=><Chip key={v} label={v==='watched'?'Guardati':'Da guardare'} selected={view===v} onPress={()=>setView(v)}/>)}</View>{notice?<Text accessibilityRole="alert" style={u.body}>{notice}</Text>:null}{q.isLoading&&<StateNotice loading message="Carico i tuoi titoli…"/>}{q.isError&&<StateNotice message="Non riesco a leggere il Vault." onRetry={()=>void q.refetch()}/>}</View>} empty={!q.isLoading&&!q.isError?<View style={{alignItems:'center',gap:16,paddingVertical:40}}><Bookmark size={48} color={v.colors.accent}/><Text style={u.heading}>{view==='watched'?'Le storie che hai visto':'La tua prossima serata'}</Text><Text style={[u.muted,{textAlign:'center'}]}>{view==='watched'?'Qui ritrovi i titoli guardati e conservati.':'Salva un titolo e tienilo vicino.'}</Text><Button label="Esplora in Scopri" onPress={()=>router.push('/tabs/feed')} icon={<ArrowUpRight size={18} color={v.colors.text}/>}/></View>:null}/></VaultDepth>
+ {current&&<VaultSheet title={current.title} progress={depth} onClose={()=>setSelected(undefined)}><DiscoverDetails presentation="embedded" introProgress={depth} item={current} onClose={()=>setSelected(undefined)}><View style={{gap:10}}>{!current.watched?<Button label="Già guardato" disabled={busy} onPress={()=>void update(current)}/>:<><Text style={u.heading}>Il tuo giudizio</Text><Text style={u.muted}>{current.decision_kind==='watched_liked'?'Apprezzato':current.decision_kind==='watched_disliked'?'Non apprezzato':'Nessun giudizio espresso'}</Text><View style={u.wrap}>{(['watched_liked','watched_disliked'] as const).map(k=><Button key={k} label={k==='watched_liked'?'Apprezzato':'Non apprezzato'} disabled={busy} onPress={()=>void update(current,k)}/>)}</View></>}{notice&&<Text accessibilityRole="alert" style={u.body}>{notice}</Text>}</View></DiscoverDetails></VaultSheet>}
+
+ </View></SafeAreaView>;
 }

@@ -1,0 +1,305 @@
+{
+  "version": 1,
+  "genres": [
+    {
+      "id": "action",
+      "label_it": "Azione",
+      "aliases": [
+        "action",
+        "azione"
+      ],
+      "keys": [
+        "action"
+      ]
+    },
+    {
+      "id": "adventure",
+      "label_it": "Avventura",
+      "aliases": [
+        "adventure",
+        "avventura"
+      ],
+      "keys": [
+        "adventure"
+      ]
+    },
+    {
+      "id": "animation",
+      "label_it": "Animazione",
+      "aliases": [
+        "animation",
+        "animazione"
+      ],
+      "keys": [
+        "animation"
+      ]
+    },
+    {
+      "id": "comedy",
+      "label_it": "Commedia",
+      "aliases": [
+        "comedy",
+        "commedia"
+      ],
+      "keys": [
+        "comedy"
+      ]
+    },
+    {
+      "id": "crime",
+      "label_it": "Crime",
+      "aliases": [
+        "crime",
+        "crimine"
+      ],
+      "keys": [
+        "crime"
+      ]
+    },
+    {
+      "id": "documentario",
+      "label_it": "Documentario",
+      "aliases": [
+        "documentario",
+        "documentary"
+      ],
+      "keys": [
+        "documentario"
+      ]
+    },
+    {
+      "id": "drama",
+      "label_it": "Dramma",
+      "aliases": [
+        "drama",
+        "dramma"
+      ],
+      "keys": [
+        "drama"
+      ]
+    },
+    {
+      "id": "famiglia",
+      "label_it": "Famiglia",
+      "aliases": [
+        "famiglia",
+        "family"
+      ],
+      "keys": [
+        "famiglia"
+      ]
+    },
+    {
+      "id": "fantasy",
+      "label_it": "Fantasy",
+      "aliases": [
+        "fantasy"
+      ],
+      "keys": [
+        "fantasy"
+      ]
+    },
+    {
+      "id": "history",
+      "label_it": "Storico",
+      "aliases": [
+        "history",
+        "storia",
+        "storico"
+      ],
+      "keys": [
+        "history"
+      ]
+    },
+    {
+      "id": "horror",
+      "label_it": "Horror",
+      "aliases": [
+        "horror"
+      ],
+      "keys": [
+        "horror"
+      ]
+    },
+    {
+      "id": "music",
+      "label_it": "Musica",
+      "aliases": [
+        "music",
+        "musica"
+      ],
+      "keys": [
+        "music"
+      ]
+    },
+    {
+      "id": "mistero",
+      "label_it": "Mistero",
+      "aliases": [
+        "mistero",
+        "mystery"
+      ],
+      "keys": [
+        "mistero"
+      ]
+    },
+    {
+      "id": "romance",
+      "label_it": "Romantico",
+      "aliases": [
+        "romance",
+        "romantici",
+        "romantico"
+      ],
+      "keys": [
+        "romance"
+      ]
+    },
+    {
+      "id": "fantascienza",
+      "label_it": "Fantascienza",
+      "aliases": [
+        "fantascienza",
+        "sci-fi",
+        "science fiction"
+      ],
+      "keys": [
+        "fantascienza"
+      ]
+    },
+    {
+      "id": "thriller",
+      "label_it": "Thriller",
+      "aliases": [
+        "thriller"
+      ],
+      "keys": [
+        "thriller"
+      ]
+    },
+    {
+      "id": "guerra",
+      "label_it": "Guerra",
+      "aliases": [
+        "guerra",
+        "war"
+      ],
+      "keys": [
+        "guerra"
+      ]
+    },
+    {
+      "id": "western",
+      "label_it": "Western",
+      "aliases": [
+        "western"
+      ],
+      "keys": [
+        "western"
+      ]
+    },
+    {
+      "id": "bambini",
+      "label_it": "Bambini",
+      "aliases": [
+        "bambini",
+        "kids"
+      ],
+      "keys": [
+        "bambini"
+      ]
+    },
+    {
+      "id": "action-adventure",
+      "label_it": "Azione e avventura",
+      "aliases": [
+        "action & adventure",
+        "action and adventure",
+        "azione e avventura"
+      ],
+      "keys": [
+        "action",
+        "adventure"
+      ]
+    },
+    {
+      "id": "science-fiction-fantasy",
+      "label_it": "Fantascienza e fantasy",
+      "aliases": [
+        "sci-fi & fantasy",
+        "science fiction & fantasy",
+        "fantascienza e fantasy"
+      ],
+      "keys": [
+        "fantascienza",
+        "fantasy"
+      ]
+    },
+    {
+      "id": "talk",
+      "label_it": "Talk show",
+      "aliases": [
+        "talk",
+        "talk show"
+      ],
+      "keys": [
+        "talk"
+      ]
+    },
+    {
+      "id": "news",
+      "label_it": "Notizie",
+      "aliases": [
+        "news",
+        "notizie"
+      ],
+      "keys": [
+        "news"
+      ]
+    },
+    {
+      "id": "reality",
+      "label_it": "Reality",
+      "aliases": [
+        "reality"
+      ],
+      "keys": [
+        "reality"
+      ]
+    },
+    {
+      "id": "soap",
+      "label_it": "Soap opera",
+      "aliases": [
+        "soap",
+        "soap opera"
+      ],
+      "keys": [
+        "soap"
+      ]
+    },
+    {
+      "id": "tv-movie",
+      "label_it": "Film TV",
+      "aliases": [
+        "tv movie",
+        "televisione film",
+        "film tv"
+      ],
+      "keys": [
+        "televisione film"
+      ]
+    },
+    {
+      "id": "war-politics",
+      "label_it": "Guerra e politica",
+      "aliases": [
+        "war & politics",
+        "guerra e politica"
+      ],
+      "keys": [
+        "war & politics"
+      ]
+    }
+  ]
+}

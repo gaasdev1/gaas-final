@@ -25,9 +25,12 @@ async def save_onboarding(payload: OnboardingIn, user: Profile = Depends(current
         preferences = UserPreference(user_id=user.id)
         db.add(preferences)
 
-    genre_weights = {genre.lower(): 0.7 for genre in payload.favorite_genres}
+    from app.discovery.genres import genre_id,genre_keys
+    if any(genre_keys(a)&genre_keys(b) for a in payload.favorite_genres for b in payload.disliked_genres):
+        raise HTTPException(422,detail={'code':'conflicting_genres'})
+    genre_weights = {genre_id(genre): 0.7 for genre in payload.favorite_genres}
     genre_weights.update({mood.lower(): 0.7 for mood in payload.preferred_moods})
-    genre_weights.update({genre.lower(): -0.8 for genre in payload.disliked_genres})
+    genre_weights.update({genre_id(genre): -0.8 for genre in payload.disliked_genres})
     if any(value in payload.preferred_moods for value in ["gemme nascoste", "hidden gems"]):
         genre_weights["mainstream:hidden_gems"] = 1.0
     elif any(value in payload.preferred_moods for value in ["scelte popolari", "mainstream"]):

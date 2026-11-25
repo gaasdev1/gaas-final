@@ -39,17 +39,26 @@ async def preferences(db, user_id):
 
 
 
-async def validate_terms(db, intent_or_prefs):
-    vocab = await vocabulary(db)
-    known = vocab['genres']
-    genres = [*(getattr(intent_or_prefs,'genres',[])),*(getattr(intent_or_prefs,'exclude_genres',[])),
-      *(getattr(intent_or_prefs,'blocked_genres',[])),*(getattr(intent_or_prefs,'override_blocked_genres',[])),*(getattr(intent_or_prefs,'favorite_genres',[])),*(getattr(intent_or_prefs,'avoid_genres',[]))]
-    if any(matching_name(value,known) is None for value in genres):
-        raise HTTPException(422, detail={'code':'unknown_genre','message':'Scegli un genere presente nel catalogo.'})
-    for field in ['genres','exclude_genres','favorite_genres','avoid_genres','blocked_genres','override_blocked_genres']:
-        if hasattr(intent_or_prefs,field):setattr(intent_or_prefs,field,list(dict.fromkeys(matching_name(value,known) for value in getattr(intent_or_prefs,field))))
-    if set(getattr(intent_or_prefs,'favorite_genres',[]))&set(getattr(intent_or_prefs,'avoid_genres',[])):
-        raise HTTPException(422,detail={'code':'conflicting_genres','message':'Un genere non può essere contemporaneamente gradito e da evitare.'})
+async def validate_terms(db, intent_or_prefs, retained=None):
+    from app.discovery.genres import genre_id,genre_keys
+    vocab=await vocabulary(db);known=vocab['genres']
+    fields=['genres','exclude_genres','favorite_genres','avoid_genres','blocked_genres','override_blocked_genres']
+    for field in fields:
+        if not hasattr(intent_or_prefs,field):continue
+        allowed=getattr(retained,field,[]) if retained else []
+        values=[];seen=set()
+        for value in getattr(intent_or_prefs,field):
+            match=matching_name(value,known)
+            if match is None and value not in allowed:raise HTTPException(422,detail={'code':'unknown_genre','message':'Scegli un genere presente nel catalogo.'})
+            key=genre_id(value)
+            if key not in seen:values.append(match if match is not None else value);seen.add(key)
+        setattr(intent_or_prefs,field,values)
+    def conflicts(obj):
+        if obj is None:return set()
+        positive=getattr(obj,'favorite_genres',getattr(obj,'genres',[]))
+        negative=[*getattr(obj,'avoid_genres',getattr(obj,'exclude_genres',[])),*getattr(obj,'blocked_genres',[])]
+        return {(genre_id(a),genre_id(b)) for a in positive for b in negative if genre_keys(a)&genre_keys(b)}
+    if conflicts(intent_or_prefs)-conflicts(retained):raise HTTPException(422,detail={'code':'conflicting_genres','message':'Un genere è incluso e contemporaneamente evitato o escluso. Rivedi le selezioni.'})
     platform_ids = {row['id'] for row in vocab['platforms']}
     if any(str(value) not in platform_ids for value in intent_or_prefs.platform_ids):
         raise HTTPException(422, detail={'code':'unknown_platform','message':'La piattaforma non ha ancora dati verificati nel catalogo.'})
@@ -110,7 +119,7 @@ async def candidate_order(db,user_id,intent,seed,seen,skip_seen=False):
 
 
 async def update(db,user_id,previous,intent,conversation,reset=False,recompute=True,skip_seen=False):
-    parsed=DiscoveryIntent.model_validate(intent); await validate_terms(db,parsed)
+    parsed=DiscoveryIntent.model_validate(intent); await validate_terms(db,parsed,retained=DiscoveryIntent.model_validate(previous['intent']))
     seed=uuid4() if reset else previous['seed']
     candidates=await candidate_order(db,user_id,parsed,seed,previous['seen_ids'],skip_seen) if recompute else list(map(str,previous['candidate_ids']))
     persist_started=perf_counter()

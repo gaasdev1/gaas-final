@@ -250,3 +250,23 @@ class GlobalDiscoveryTests(unittest.IsolatedAsyncioTestCase):
   from app.discovery.store import effective_intent
   effective=effective_intent(result,DurablePreferences(blocked_genres=['Animation']))
   self.assertIn('Animation',effective.exclude_genres);self.assertEqual(result.override_blocked_genres,[])
+
+ async def test_declined_proposal_is_closed_without_preference_or_candidate_changes(self):
+  proposed=self.prefs.model_copy(update={'favorite_genres':['Documentario','Thriller']})
+  offered,_=await self.ask('TEST ONLY offer',ChatOperation(operation='propose_preference',assistant_message='Confermi?',preference_proposal=proposed))
+  before=await store.state(self.db,self.user.id)
+  result,model=await self.ask('Rifiuto questa proposta.',ChatOperation(operation='inform',assistant_message='TEST ONLY unused'))
+  model.assert_not_awaited()
+  self.assertEqual(result['operation'],'decline_preference')
+  self.assertEqual(result['state']['feed_revision'],before['feed_revision'])
+  self.assertEqual(result['state']['intent'],before['intent'])
+  self.assertEqual((await store.state(self.db,self.user.id))['candidate_ids'],before['candidate_ids'])
+  self.assertEqual(await store.preferences(self.db,self.user.id),self.prefs)
+  self.assertEqual(next(m for m in result['state']['conversation'] if m.get('preference_proposal'))['proposal_status'],'declined')
+  with self.assertRaises(HTTPException) as error:await save_preferences(proposed,self.user,self.db,result['state']['version'])
+  self.assertEqual(error.exception.detail['code'],'stale_preference_proposal')
+ async def test_model_can_close_a_natural_language_refusal_without_mutating_preferences(self):
+  await self.ask('TEST ONLY offer',ChatOperation(operation='propose_preference',assistant_message='Confermi?',preference_proposal=self.prefs))
+  result,_=await self.ask('No grazie, non salvarlo',ChatOperation(operation='decline_preference',assistant_message='Proposta annullata.'))
+  self.assertFalse(result['feed_updated']);self.assertEqual(await store.preferences(self.db,self.user.id),self.prefs)
+  self.assertEqual(next(m for m in result['state']['conversation'] if m.get('preference_proposal'))['proposal_status'],'declined')

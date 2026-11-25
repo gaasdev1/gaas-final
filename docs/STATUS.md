@@ -1,4 +1,75 @@
-# GAAS — checkpoint del 23 novembre 2026
+# GAAS — stato al 25 novembre 2026
+
+## Vault UI e motion design
+
+Riassetto della collezione virtualizzata e dettaglio con profondità implementati.
+140 test frontend, TypeScript ed export desktop/telefono verificati; collezione
+autenticata, chiusure, focus e scroll controllati senza nuove scritture reali.
+Dati controllati invariati. Gesti sulla maniglia verificati in isolamento,
+prova automatica nel browser non conclusiva; iPhone e VoiceOver restano aperti.
+[Rapporto Vault](progress/GAAS-vault-motion-2026-11-25.md).
+
+## Phase 02 Swipe e Match cinematografici
+
+Feedback del gesto, profondità della card, raccolta confermata verso Vault e
+reveal del Match implementati sul contratto corrente. 126 test frontend,
+TypeScript ed export desktop/telefono verificati. Card autenticata e gesto breve
+annullato verificati realmente; save e reveal dinamici collaudati con fixture
+separate, senza nuove scritture reali. Dati controllati invariati. 60 FPS nativi,
+iPhone fisico e VoiceOver restano aperti.
+[Rapporto Phase 02](progress/GAAS-swipe-match-motion-phase02-2026-11-25.md).
+
+## Phase 01 Profilo e motion design
+
+Header continuo durante lo scroll, universo di gusti reali, capsule categorie e
+celebrazioni di traguardi reali implementati nel solo Profilo. Collaudo autenticato
+su tre viewport; 113 test frontend e TypeScript superati. Dati applicativi
+controllati invariati dopo letture, interazioni locali e salvataggio senza
+modifiche. Movimento ridotto e nuovi sblocchi verificati in isolamento;
+fluidità nativa, VoiceOver e iPhone fisico restano aperti.
+[Rapporto Phase 01](progress/GAAS-profile-motion-phase01-2026-11-25.md).
+
+## Generi e percorso reale — 25 novembre
+
+Generi unificati per identità condivisa: 27 concetti nel Profilo, 19 Film e
+17 Serie TV nei filtri, verificati nell'app. Chat con rifiuto e consenso reale;
+nuovo ACTIVE → READY con otto ricevute, scelta confermata e riletta. Giudizio
+sostituito correttamente, storia conservata. 172 test backend isolati, 94 frontend,
+TypeScript ed export passati; preview finale servita. Ingresso caldo mediano
+1,90 s su tre campioni (1,38–4,28): prestazioni non stabilmente negli obiettivi.
+iPhone fisico e secondo account reale restano aperti; beta non dichiarata pronta.
+[Rapporto e mappa delle verifiche](progress/GAAS-consolidamento-generi-percorso-2026-11-25.md).
+
+## Match e Profilo personale — verifica del 24 novembre
+
+Avatar Robot salvato/riletto realmente; Profilo personale e apertura delle proposte
+esistenti osservati nell'app. Rifiuto distinto da esito incerto. 164 test backend
+isolati, 86 frontend e TypeScript superati; build desktop/mobile verificate.
+Nuovo passaggio reale a READY e iPhone fisico restano aperti, senza forzare dati.
+[Rapporto Match/Profilo](progress/GAAS-match-profilo-2026-11-24.md).
+
+## Direzione artistica e movimento — checkpoint
+
+Sei sezioni implementate nel frontend, 79 test superati, TypeScript ed export
+completati. Collaudo autenticato finale ancora aperto: alla ripresa il browser
+mostra Accedi. Nessuna nuova scrittura applicativa. Beta finale in pausa.
+[Rapporto visivo e limiti](progress/GAAS-direzione-artistica-motion-2026-11-24.md).
+
+Il consolidamento successivo alla pubblicazione ha verificato realmente la Chat:
+cambio temporaneo, risposta informativa, card aggiornata e conversazione dopo
+ricarica, preservando preferenze, scelta e otto ricevute. Il modello precedente
+ha restituito sovraccarico; il solo override locale `GEMINI_MODEL` seleziona ora
+`gemini-3.5-flash-lite`, verificato con il client e dall'interfaccia. Nessuna
+migrazione riapplicata, nessun push o deploy.
+
+Il dettaglio finale, le durate osservate, la regressione e i limiti ancora aperti
+sono nel [rapporto del 24 novembre](progress/GAAS-consolidamento-finale-2026-11-24.md).
+Il collaudo fisico iPhone e l'isolamento tra due account reali restano aperti.
+Regressione finale: 156 test backend isolati e 72 frontend superati; TypeScript
+ed export finali completati. Checklist di questo consolidamento: 6/8 controlli,
+con i due collaudi esterni ancora aperti; nessuna percentuale globale di lancio.
+
+## Checkpoint pubblicato del 23 novembre (base conservata)
 
 Questo checkpoint raccoglie il lavoro locale accumulato sul ramo
 `codex/supabase-backend`. Non certifica una distribuzione pronta al lancio.

@@ -47,6 +47,9 @@ async def before_model(db,operation):
       AND deadline>clock_timestamp()+interval '40 seconds'"""),{'u':operation.owner,'r':operation.request_id})
     if allowed is None:raise HTTPException(409,detail={'code':'chat_operation_closed'})
     await db.rollback()  # preparation only; claim was committed separately
+    from app.discovery.timing import timings
+    record=timings.get()
+    if record is not None:record['model_db_released']=int(not db.in_transaction())
     operation.model_started=True
 
 async def before_apply(db,operation):

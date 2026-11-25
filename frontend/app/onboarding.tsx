@@ -1,3 +1,4 @@
+import {genreOptions,genreSelected,toggleGenre,type GenreOption} from '@/services/genres';
 import {PlatformSelector} from '@/components/PlatformSelector';
 import type {PlatformChoice} from '@/config/platforms';
 import { router } from 'expo-router';
@@ -14,10 +15,10 @@ export default function Onboarding() { return <AuthGate mode="onboarding"><Onboa
 
 function OnboardingForm() {
   const [selectedCategories,setSelectedCategories]=useState<string[]>(activeCategories.map(entry=>entry.key));
-  const [genres,setGenres]=useState<string[]>([]);const [favoriteGenres,setFavoriteGenres]=useState<string[]>([]);
+  const [genres,setGenres]=useState<GenreOption[]>([]);const [favoriteGenres,setFavoriteGenres]=useState<string[]>([]);
   const [platforms,setPlatforms]=useState<PlatformChoice[]>([]),[selectedPlatforms,setSelectedPlatforms]=useState<string[]>([]);
   const [saving,setSaving]=useState(false);const [error,setError]=useState('');const busy=useRef(false);
-  useEffect(()=>{let active=true;void api.get('/discovery/config').then(response=>{if(active){setGenres(response.data.vocabulary?.genres??[]);setPlatforms(response.data.vocabulary?.platforms??[]);}}).catch(()=>{});return()=>{active=false;};},[]);
+  useEffect(()=>{let active=true;void api.get('/discovery/config').then(response=>{if(active){setGenres(genreOptions(response.data.vocabulary??{genres:[]}));setPlatforms(response.data.vocabulary?.platforms??[]);}}).catch(()=>{});return()=>{active=false;};},[]);
   const toggle=(value:string,list:string[],setter:(items:string[])=>void)=>setter(list.includes(value)?list.filter(item=>item!==value):[...list,value]);
   async function finish(){
     if(busy.current)return;if(!selectedCategories.length){setError('Scegli almeno Film o Serie TV.');return;}
@@ -37,7 +38,7 @@ function OnboardingForm() {
     <View style={styles.questionBlock}><Text style={styles.question}>Categorie</Text><View style={styles.wrap}>
       {betaCategories.map(entry=><Pressable key={entry.key} accessibilityRole="button" accessibilityLabel={entry.enabled?entry.label:`${entry.label}: In arrivo`} accessibilityState={{disabled:!entry.enabled,selected:selectedCategories.includes(entry.key)}} disabled={!entry.enabled||saving} onPress={()=>toggle(entry.key,selectedCategories,setSelectedCategories)} style={[styles.chip,selectedCategories.includes(entry.key)&&styles.chipActive,!entry.enabled&&{opacity:0.5}]}><Text style={[styles.chipText,selectedCategories.includes(entry.key)&&styles.chipTextActive]}>{entry.label}{entry.enabled?'':' · In arrivo'}</Text></Pressable>)}
     </View></View>
-    <View style={styles.questionBlock}><Text style={styles.question}>Generi che ti piacciono — facoltativi</Text><View style={styles.wrap}>{genres.map(genre=><Pressable key={genre} accessibilityRole="button" accessibilityState={{selected:favoriteGenres.includes(genre)}} disabled={saving} onPress={()=>toggle(genre,favoriteGenres,setFavoriteGenres)} style={[styles.chip,favoriteGenres.includes(genre)&&styles.chipActive]}><Text style={[styles.chipText,favoriteGenres.includes(genre)&&styles.chipTextActive]}>{genre}</Text></Pressable>)}</View></View>
+    <View style={styles.questionBlock}><Text style={styles.question}>Generi che ti piacciono — facoltativi</Text><View style={styles.wrap}>{genres.filter(genre=>!genre.categories?.length||genre.categories.some(category=>selectedCategories.includes(category))||genreSelected(favoriteGenres,genre.key)).map(genre=><Pressable key={genre.key} accessibilityRole="button" accessibilityState={{selected:genreSelected(favoriteGenres,genre.key)}} disabled={saving} onPress={()=>setFavoriteGenres(toggleGenre(favoriteGenres,genre.key))} style={[styles.chip,genreSelected(favoriteGenres,genre.key)&&styles.chipActive]}><Text style={[styles.chipText,genreSelected(favoriteGenres,genre.key)&&styles.chipTextActive]}>{genre.label}</Text></Pressable>)}</View></View>
     <View style={styles.questionBlock}><Text style={styles.question}>Le tue piattaforme — facoltative</Text><PlatformSelector platforms={platforms} selected={selectedPlatforms} onChange={setSelectedPlatforms} disabled={saving}/></View>
     <Pressable accessibilityRole="button" disabled={saving} style={styles.primary} onPress={()=>{void finish();}}>{saving?<ActivityIndicator color="#0F1115"/>:<Text style={styles.primaryText}>Inizia a esplorare</Text>}</Pressable>
   </View></ScrollView>;

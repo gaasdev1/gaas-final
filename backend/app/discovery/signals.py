@@ -7,8 +7,8 @@ from app.discovery.contracts import DurablePreferences
 from app.discovery.genres import matching_name
 from app.config.beta import canonical_category
 import json
-from app.discovery.genres import GROUPS,genre_keys
-GENRE_ALIASES=json.dumps({name:list(genre_keys(name)) for name in {*[name for group in GROUPS for name in group],'sci-fi & fantasy','action & adventure'}})
+from app.discovery.genres import GROUPS,genre_keys,LOOKUP,genre_id
+GENRE_ALIASES=json.dumps({name:sorted(genre_keys(name)) for name in LOOKUP})
 DERIVED_SQL="""SELECT name,avg(value)::float8 weight,count(*) judgments FROM (
  SELECT DISTINCT s.content_id,CASE WHEN s.decision_kind='watched_liked' THEN 3.0 ELSE -4.0 END value,alias.name
  FROM swipes s JOIN content c ON c.id=s.content_id JOIN content_genres cg ON cg.content_id=c.id JOIN genres g ON g.id=cg.genre_id
@@ -25,7 +25,7 @@ def effective_declared(prefs):
  seen=set();favorites=[]
  for g in prefs.favorite_genres:
   keys=genre_keys(g)
-  if not keys&forbidden and not keys&seen:favorites.append(g);seen.update(keys)
+  if not keys&forbidden and genre_id(g) not in seen:favorites.append(g);seen.add(genre_id(g))
  return prefs.model_copy(update={'favorite_genres':favorites}),conflicts
 
 def declared_weights(prefs,vocab):
@@ -57,7 +57,8 @@ async def profile_summary(db,user_id):
   return {'contract_version':2,'ready':False,'legacy_preferences':dict(row) if row else {},'derived_taste':{'genre_weights':{}},'activity':{}}
  from app.discovery.consumption import consumed_sql
  receipt_date="(SELECT max(r.created_at) FROM decision_receipts r WHERE r.user_id=:user AND r.content_id=c.id AND r.decision_kind='consumption')" if caps['guided_ready'] else 'NULL::timestamptz'
- sql="""WITH learned AS ("""+DERIVED_SQL+"""), unrated AS (
+ from app.discovery.personality import POSITIVE_SQL,identities
+ sql="""WITH positive_titles AS ("""+POSITIVE_SQL+"""), learned AS ("""+DERIVED_SQL+"""), unrated AS (
  SELECT DISTINCT c.id content_id,c.title,COALESCE("""+receipt_date+""",(SELECT max(w.watched_at) FROM watchlist w WHERE w.user_id=:user AND w.content_id=c.id),c.created_at) created_at,COALESCE(s.decision_version,0) decision_version FROM ("""+consumed_sql(caps['guided_ready'],False)+""") consumed JOIN content c ON c.id=consumed.content_id LEFT JOIN swipes s ON s.user_id=:user AND s.content_id=c.id
  WHERE c.type IN ('movie','tv','series') AND (s.decision_kind IS NULL OR s.decision_kind NOT IN ('watched_liked','watched_disliked'))
  ), recent AS (SELECT content_id,title,decision_kind,decision_version,consumed FROM (
@@ -65,7 +66,7 @@ async def profile_summary(db,user_id):
  WHERE s.user_id=:user AND c.type IN ('movie','tv','series')
  UNION ALL SELECT u.content_id,u.title,'watched_unrated',u.decision_version,u.created_at,true FROM unrated u WHERE NOT EXISTS(SELECT 1 FROM swipes s WHERE s.user_id=:user AND s.content_id=u.content_id)
  ) entries ORDER BY updated_at DESC,content_id LIMIT 100)
- SELECT EXISTS(SELECT 1 FROM profiles WHERE id=:user) profile_exists,(SELECT jsonb_build_object('discovery_settings',discovery_settings,'genre_weights',genre_weights,'preferred_types',preferred_types) FROM user_preferences WHERE user_id=:user) preferences,
+ SELECT EXISTS(SELECT 1 FROM profiles WHERE id=:user) profile_exists,(SELECT COALESCE(jsonb_agg(to_jsonb(pt)),'[]'::jsonb) FROM positive_titles pt) positive_titles,(SELECT avatar_url FROM profiles WHERE id=:user) avatar_image,(SELECT jsonb_build_object('discovery_settings',discovery_settings,'genre_weights',genre_weights,'preferred_types',preferred_types) FROM user_preferences WHERE user_id=:user) preferences,
  (SELECT jsonb_object_agg(name,weight) FROM learned) learned,(SELECT count(*) FROM unrated) watched_unrated,
  (SELECT jsonb_build_object('intent',intent,'version',version,'feed_revision',feed_revision) FROM discovery_states WHERE user_id=:user) search,
  (SELECT jsonb_build_object('interested',count(*) FILTER(WHERE decision_kind='interested'),'superlike',count(*) FILTER(WHERE decision_kind='superlike'),
@@ -88,7 +89,8 @@ async def profile_summary(db,user_id):
  compatibility={g:.7 for g in effective.favorite_genres};compatibility.update(positive)
  forbidden=[*declared.avoid_genres,*declared.blocked_genres,*negative]
  compatibility={g:w for g,w in compatibility.items() if not any(genre_keys(g)&genre_keys(blocked) for blocked in forbidden)}
- return {'contract_version':2,'ready':True,'declared_preferences':declared.model_dump(mode='json'),
+ personality=identities(row['positive_titles'])
+ return {'avatar_image':row['avatar_image'],'taste_identities':personality,'contract_version':2,'ready':True,'declared_preferences':declared.model_dump(mode='json'),
  'effective_preferences':effective.model_dump(mode='json'),'declared_conflicts':conflicts,
  'preferences_revision':preference_revision(declared),
  'declared_source':'discovery_settings' if saved.get('discovery_settings') else 'historical_preferences',

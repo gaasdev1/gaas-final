@@ -71,7 +71,8 @@ async def vocabulary(db):
     cached=_vocabulary.get(db.bind)
     if cached and cached[0]>monotonic():
         db.info['gaas_vocabulary']=cached[1];return cached[1]
-    genres = list((await db.scalars(text("SELECT DISTINCT g.name FROM genres g JOIN content_genres cg ON cg.genre_id=g.id JOIN content c ON c.id=cg.content_id WHERE c.type IN ('movie','tv','series') ORDER BY g.name"))).all())
+    genre_rows=(await db.execute(text("SELECT g.name,array_agg(DISTINCT c.type) types FROM genres g JOIN content_genres cg ON cg.genre_id=g.id JOIN content c ON c.id=cg.content_id WHERE c.type IN ('movie','tv','series') GROUP BY g.name ORDER BY g.name"))).mappings().all()
+    genres=[row['name'] for row in genre_rows]
     settings=get_settings()
     platforms = (await db.execute(text('''SELECT p.id,p.name,p.tmdb_id,
       count(cp.content_id) verified_offer_count,
@@ -82,7 +83,8 @@ async def vocabulary(db):
       GROUP BY p.id,p.name,p.tmdb_id ORDER BY p.name'''),
       {'region':settings.discovery_region,'age':settings.discovery_availability_max_days})).mappings().all()
     from app.config.platforms import platform_metadata
-    result={'genres': genres, 'platforms': [platform_metadata(row,settings.discovery_region) for row in platforms]}
+    from app.discovery.genres import genre_options
+    result={'genres': genres, 'genre_options':genre_options(genre_rows), 'platforms': [platform_metadata(row,settings.discovery_region) for row in platforms]}
     db.info['gaas_vocabulary']=result
     _vocabulary[db.bind]=(monotonic()+30,result)
     return result

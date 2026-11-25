@@ -10,8 +10,8 @@ from fastapi import HTTPException
 import test_global_discovery as global_tests
 from discovery_database import TEST_URL
 from app.discovery import store,chat_operations as ops
-from app.discovery.contracts import ChatRequest,ChatOperation,DiscoveryIntent
-from app.api.routes.discovery import chat
+from app.discovery.contracts import ChatRequest,ChatOperation,DiscoveryIntent,DurablePreferences
+from app.api.routes.discovery import chat,save_preferences
 from app.config.settings import get_settings
 
 @unittest.skipUnless(os.getenv('GAAS_TEST_POSTGRES')=='1','Requires isolated PostgreSQL')
@@ -140,3 +140,32 @@ class ChatOperationsTests(unittest.IsolatedAsyncioTestCase):
   self.assertEqual(error.exception.status_code,404)
   with self.assertRaises(HTTPException) as error:await ops.claim(self.db,self.owner,payload.model_copy(update={'message':'TEST DIFFERENT'}),payload.version)
   self.assertEqual(error.exception.detail['code'],'chat_request_reused')
+
+ async def test_provider_503_closes_operation_without_applying_or_replaying(self):
+  payload=self.payload();before=await store.state(self.db,self.owner)
+  with patch('app.api.routes.discovery.converse',AsyncMock(side_effect=HTTPException(503,detail={'code':'ai_unavailable'}))) as model:
+   with self.assertRaises(HTTPException):await chat(payload,self.actor,self.db)
+   receipt=await ops.read(self.db,self.owner,payload.request_id)
+   self.assertEqual(receipt['status'],'FAILED');self.assertIsNone(receipt['response'])
+   with self.assertRaises(HTTPException):await chat(payload,self.actor,self.db)
+   self.assertEqual(model.await_count,1)
+  current=await store.state(self.db,self.owner)
+  for key in ['version','feed_revision','intent','conversation']:self.assertEqual(current[key],before[key])
+  self.assertEqual(await store.preferences(self.db,self.owner),self.prefs)
+
+ async def test_late_operation_cannot_overwrite_newly_confirmed_preferences(self):
+  payload=self.payload();proposed=DurablePreferences(favorite_genres=['Thriller'],blocked_genres=['Horror'])
+  newer=None
+  async def changed(*args):
+   nonlocal newer
+   async with self.sessions() as other:
+    await save_preferences(proposed,self.actor,other,None)
+    newer=await store.state(other,self.owner)
+   return ChatOperation(operation='update_intent',assistant_message='TEST ONLY STALE',intent=DiscoveryIntent(genres=['Documentario'])),{}
+  with patch('app.api.routes.discovery.converse',AsyncMock(side_effect=changed)):
+   with self.assertRaises(HTTPException) as error:await chat(payload,self.actor,self.db)
+   self.assertEqual(error.exception.detail['code'],'stale_discovery')
+  self.assertEqual(await store.preferences(self.db,self.owner),proposed)
+  self.assertEqual((await ops.read(self.db,self.owner,payload.request_id))['status'],'FAILED')
+  current=await store.state(self.db,self.owner)
+  for key in ['version','feed_revision','intent','conversation']:self.assertEqual(current[key],newer[key])

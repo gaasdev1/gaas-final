@@ -72,7 +72,7 @@ class CatalogLookup(StrictModel):
 
 
 class ChatOperation(StrictModel):
-    operation: Literal['clarify', 'inform', 'update_intent', 'propose_preference','lookup','more']
+    operation: Literal['clarify', 'inform', 'update_intent', 'propose_preference','decline_preference','lookup','more']
     assistant_message: str = Field(min_length=1, max_length=1800)
     intent: DiscoveryIntent | None = None
     preference_proposal: DurablePreferences | None = None

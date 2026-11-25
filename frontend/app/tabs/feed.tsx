@@ -1,3 +1,7 @@
+import {useCinematicMotion,measureMotionRect} from '@/components/CinematicMotion';
+import {mayCelebrateSave} from '@/services/cinematic-motion';
+import {matchExplanation} from '@/services/match-explanation';
+import {claimPresentation} from '@/services/presentation-events';
 import {resultAvailable} from '@/services/guided-state';
 import {DiscoverHeader,ChatInvitation,ProposalsLink} from '@/components/DiscoverChrome';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -12,6 +16,9 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Heart, MessageCircle, RotateCcw, Sparkles, X,User, Bookmark, Eye, HelpCircle, ChevronDown } from 'lucide-react-native';
+import {SwipeDeck,type SwipeDeckHandle} from '@/components/SwipeDeck';
+import {ReadySignal} from '@/components/ReadySignal';
+import {motion} from '@/config/motion';
 import { ActivityIndicator, AccessibilityInfo, Animated, Easing, PanResponder, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import {useGuided} from '@/services/guided';
 import {decisionQueue,useDecisionQueue} from '@/services/decision-sync';
@@ -221,8 +228,10 @@ function FeedContent() {
   const queue=useDecisionQueue();const auth=useAuthState();
   const optimistic=!!discovery.config?.guided_ready;
   const guided=useGuided(discovery.state,optimistic,discovery.initialSession);const guidedLive=useRef(guided);guidedLive.current=guided;
-  const optimisticSeen=useRef(new Set<string>());const gestureCard=useRef<string>();
-  const cardPan=useRef(new Animated.Value(0)).current;
+  const optimisticSeen=useRef(new Set<string>());
+  const cinema=useCinematicMotion(),cinemaRef=useRef(cinema);cinemaRef.current=cinema;
+  const posterOrigin=useRef<View>(null),visibleMotionCard=useRef<string>();
+  const deck=useRef<SwipeDeckHandle>(null);const [savedCard,setSavedCard]=useState<string>();
   const startupTime=useRef(performance.now());const measuredFirst=useRef(false);
   const [actionGuide,setActionGuide]=useState(false);
   const draftOwner=auth.profile?.id;const draftEdited=useRef(false);
@@ -262,7 +271,7 @@ function FeedContent() {
   const mounted = useRef(true);
   const unresolvedDecisions = useRef(new Set<string>());
   const viewedAt = useRef(Date.now());
-  const readyOpacity=useRef(new Animated.Value(1)).current;const previousReady=useRef<{id?:string;status?:string}>({});
+
   const matchOpacity = useRef(new Animated.Value(0)).current;
   const reducedMotion=useRef(false);const [reduceMotion,setReduceMotion]=useState(false);
   useEffect(()=>{void AccessibilityInfo.isReduceMotionEnabled().then(value=>{reducedMotion.current=value;setReduceMotion(value);});const listener=AccessibilityInfo.addEventListener('reduceMotionChanged',value=>{reducedMotion.current=value;setReduceMotion(value);});return()=>listener.remove();},[]);
@@ -293,6 +302,7 @@ function FeedContent() {
     visited.current=true;
     return () => {
       focused.current = false;
+      cinemaRef.current?.cancel();
       invalidateSaveScope();
     };
   }, [invalidateSaveScope]));
@@ -354,6 +364,7 @@ function FeedContent() {
   // A background Feed refresh can already exclude the card after LONG_VIEW.
   // Keep the attempted card visible until the explicit swipe is confirmed.
   const item = currentAttempt?.item ?? rankedPool.find((entry) => !decidedIds.has(entry.id));
+  visibleMotionCard.current=showResults?undefined:item?.id;
   const chatContext=selectedChatCard??(showResults?undefined:item);
   const uncertainDecision = !!item && !savePending && unresolvedDecisions.current.has(item.id);
   const actionsDisabled = !optimistic || axisBusy || (optimistic ? queue.loading||!!queue.error||!guided.session||guided.busy||!['ACTIVE','READY'].includes(guided.session.status)||queue.records.length>=24||queue.account!==auth.profile?.id||resultTransition||discovery.busy : savePending || uncertainDecision || resultTransition);
@@ -361,7 +372,7 @@ function FeedContent() {
   const saveMessage = currentAttempt?.message ?? (savePending
     ? 'Una scelta precedente è ancora in salvataggio…'
     : uncertainDecision ? decisionSaveFailure(undefined, true).message : undefined);
-  const topMatches = optimistic ? (guided.session?.final_items??[]).map(content=>({item:content,score:0,confidence:0,rankType:'session',reason:guided.session?.chosen_content_id===content.id?'Titolo scelto e confermato in questa sessione.':((content as any).affinity?.reasons??['Proposta conforme ai criteri']).join(' · ')})) : backendTop3.map((entry) => ({
+  const topMatches = optimistic ? (guided.session?.final_items??[]).map(content=>({item:content,score:0,confidence:0,rankType:'session',reason:guided.session?.chosen_content_id===content.id?'Titolo scelto e confermato in questa sessione.':matchExplanation(content,guided.session?.feed_revision===discovery.state?.feed_revision?discovery.state?.intent:undefined)})) : backendTop3.map((entry) => ({
     item: entry.content,
     score: Math.round(entry.score),
     reason: entry.reason,
@@ -375,7 +386,6 @@ function FeedContent() {
 
   useEffect(() => {
     viewedAt.current = Date.now();
-    cardPan.setValue(0);
     cardOpacity.setValue(1);
     cardScale.setValue(1);
     cardLift.setValue(0);
@@ -388,20 +398,9 @@ function FeedContent() {
     if(item&&!measuredFirst.current){measuredFirst.current=true;requestAnimationFrame(()=>console.info('GAAS_UI first_card_ms',Math.round(performance.now()-startupTime.current)));}
   },[item?.id]);
   useEffect(()=>{if(optimistic&&guided.session?.status==='CHOSEN'&&!guided.pending.length)setShowResults(true);},[guided.session,guided.pending.length,optimistic]);
-  useEffect(()=>{const current=guided.session;if(!current||guided.pending.length)return;if(previousReady.current.id===current.id&&previousReady.current.status==='ACTIVE'&&current.status==='READY'){readyOpacity.setValue(reducedMotion.current?1:0);Animated.timing(readyOpacity,{toValue:1,duration:reducedMotion.current?0:180,useNativeDriver:true}).start();}previousReady.current={id:current.id,status:current.status};},[guided.session?.status,guided.pending.length,guided.session?.id]);
   useEffect(()=>{const result=queue.lastReceipt;if(result?.remaining_super_likes!==undefined)discovery.updateSuperQuota(result.remaining_super_likes);},[queue.lastReceipt]);
   useEffect(()=>{let active=true;draftEdited.current=false;if(draftOwner)void AsyncStorage.getItem('gaas_chat_draft:'+draftOwner).then(value=>{if(active&&!draftEdited.current&&value)setAiDraft(value);});return()=>{active=false;};},[draftOwner]);
   function changeDraft(value:string){draftEdited.current=true;setAiDraft(value);if(draftOwner)void AsyncStorage.setItem('gaas_chat_draft:'+draftOwner,value);}
-  const swipeLive=useRef(swipe);swipeLive.current=swipe;const currentCard=useRef(item?.id);currentCard.current=item?.id;
-  const pan=useMemo(()=>PanResponder.create({
-    onMoveShouldSetPanResponderCapture:(_,g)=>!actionsDisabled&&Math.abs(g.dx)>12&&Math.abs(g.dx)>Math.abs(g.dy)*1.4,
-    onMoveShouldSetPanResponder:(_,g)=>!actionsDisabled&&Math.abs(g.dx)>12&&Math.abs(g.dx)>Math.abs(g.dy)*1.4,
-    onPanResponderTerminationRequest:()=>false,
-    onPanResponderGrant:()=>{gestureCard.current=currentCard.current;},
-    onPanResponderMove:(_,g)=>{cardPan.setValue(g.dx);},
-    onPanResponderRelease:(_,g)=>{if(Math.abs(g.dx)>=80&&gestureCard.current===currentCard.current){void swipeLive.current(g.dx>0?'right':'left');}if(reducedMotion.current)cardPan.setValue(0);else Animated.spring(cardPan,{toValue:0,useNativeDriver:true}).start();},
-    onPanResponderTerminate:()=>{if(reducedMotion.current)cardPan.setValue(0);else Animated.spring(cardPan,{toValue:0,useNativeDriver:true}).start();}
-  }),[actionsDisabled]);
 
   useEffect(()=>{const state=discovery.state;const owner=auth.profile?.id;
     if(process.env.EXPO_PUBLIC_GAAS_FEED_PROBE==='1'&&state&&owner&&item){void runFeedProbe(api,state.intent.category,state.feed_revision,owner,()=>authSession.getState().profile?.id===owner&&discoveryLive.current.state?.feed_revision===state.feed_revision).catch(()=>console.info('GAAS_BENCH aborted_without_replay'));}
@@ -562,7 +561,24 @@ function FeedContent() {
     });
   }
 
-  async function bookmark(card:Content){if(axisLock.current)return;axisLock.current=true;setAxisBusy(true);try{const r=await api.post('/favorites/'+card.id);if(r.data.ok!==true)throw Error();setLocalNotice('Salvato nel Vault');}catch{setLocalNotice('Conferma non ricevuta: controlla il Vault prima di riprovare.');}finally{axisLock.current=false;setAxisBusy(false);}}
+  useEffect(()=>{setSavedCard(undefined);cinemaRef.current?.cancel();},[auth.profile?.id,discovery.state?.feed_revision]);
+  useEffect(()=>{cinemaRef.current?.cancel();},[showResults]);
+  async function bookmark(card:Content){
+    if(axisLock.current)return;axisLock.current=true;setAxisBusy(true);
+    const scope=saveScope.current,owner=auth.profile?.id;
+    const applicable=()=>mounted.current&&focused.current&&scope===saveScope.current&&authSession.getState().profile?.id===owner;
+    // Presentation-only read in parallel: never delay the existing write or retry it.
+    // The POST contract reports ok for both an insertion and an existing save.
+    const origin=card.id===item?.id&&!showResults?measureMotionRect(posterOrigin):Promise.resolve(undefined);
+    const before=api.get<Content[]>('/favorites').then(r=>r.data).catch(()=>undefined);
+    try{
+      const r=await api.post('/favorites/'+card.id);if(r.data.ok!==true)throw Error();
+      if(applicable()){setSavedCard(card.id);setLocalNotice('Salvato nel Vault');
+        void Promise.all([before,origin]).then(([snapshot,rect])=>{if(applicable()&&visibleMotionCard.current===card.id&&mayCelebrateSave(snapshot,card.id,r.data.ok))void measureMotionRect(posterOrigin).then(current=>{if(applicable()&&visibleMotionCard.current===card.id&&current&&rect&&Math.abs(current.y-rect.y)<4)cinemaRef.current?.collect(card.image_url,current);});}).catch(()=>{});
+      }
+    }catch{if(applicable())setLocalNotice('Conferma non ricevuta: controlla il Vault prima di riprovare.');}
+    finally{axisLock.current=false;if(mounted.current)setAxisBusy(false);}
+  }
   async function markSeen(card:Content){if(axisLock.current)return;axisLock.current=true;setAxisBusy(true);try{const r=await api.post('/swipes/consumption',{content_id:card.id,consumed:true,request_id:newRequestId()});if(r.data.consumption_saved!==true)throw Error();setRatingCard(undefined);setLocalNotice('Segnato come già visto. Nessun giudizio e nessun salvataggio automatico.');await discovery.reload();await guided.reload();}catch{setLocalNotice('Conferma non ricevuta: rileggi lo stato prima di riprovare.');}finally{axisLock.current=false;setAxisBusy(false);}}
   async function rateCard(card:Content,kind:'watched_liked'|'watched_disliked'){if(axisLock.current)return;axisLock.current=true;setAxisBusy(true);try{const r=await api.post('/swipes',{content_id:card.id,swipe_type:'right',decision_kind:kind,expected_version:card.decision_version??0,request_id:newRequestId()});if(r.data.interaction_saved!==true)throw Error();setRatingCard(undefined);setLocalNotice('Giudizio confermato; il titolo risulta già visto.');await discovery.reload();}catch{setLocalNotice('Conferma non ricevuta: rileggi il profilo prima di riprovare il giudizio.');}finally{axisLock.current=false;setAxisBusy(false);}}
   async function swipe(type: GestureChoice) {
@@ -574,7 +590,7 @@ function FeedContent() {
       const accepted=await decisionQueue.enqueue({request_id:newRequestId(),content_id:current.id,session_id:guided.session.id,swipe_type:type,expected_version:current.decision_version??0,expected_catalog_updated_at:current.catalog_updated_at,title:current.title},guided.session.decision_count);
       if(!accepted){optimisticSeen.current.delete(current.id);return;}
       if(Platform.OS!=='web')void Haptics.selectionAsync().catch(()=>{});
-      if(mounted.current&&focused.current&&scope===saveScope.current){recordUIEvent('decision_pending',{local_queue:queue.records.length+1});setDecisions(previous=>[...previous,{item:current,choice:type}]);requestAnimationFrame(()=>console.info('GAAS_UI decision_feedback_ms',Math.round(performance.now()-started)));}
+      if(mounted.current&&focused.current&&scope===saveScope.current){deck.current?.confirm(current,type);recordUIEvent('decision_pending',{local_queue:queue.records.length+1});setDecisions(previous=>[...previous,{item:current,choice:type}]);requestAnimationFrame(()=>console.info('GAAS_UI decision_feedback_ms',Math.round(performance.now()-started)));}
       return;
     }
     if (!current || !focused.current || saveInFlight.current || actionLocked.current || unresolvedDecisions.current.has(current.id)
@@ -633,7 +649,12 @@ function FeedContent() {
     void client.invalidateQueries({ queryKey: ['decision-feed', category, session?.id, activeIntent?.id] }).catch(() => {});
   }
 
-  const syncNotice=<DecisionQueueNotice status={optimistic&&guided.session&&!showResults&&resultAvailable(guided.session,discovery.state?.feed_revision)&&<ProposalsLink available busy={guided.busy} onPress={()=>setShowResults(true)}/>} compact session={guided.session} revision={discovery.state?.feed_revision} onReadSession={guided.session?guided.reload:undefined} onRestore={id=>{optimisticSeen.current.delete(id);setDecisions(previous=>previous.filter(entry=>entry.item.id!==id));setBrowsed(previous=>previous.filter(value=>value!==id));void discovery.reload();}}/>;
+  const [matchReveal,setMatchReveal]=useState(false);
+  async function openResult(){const session=guided.session,scope=saveScope.current;if(!session||!resultAvailable(session,discovery.state?.feed_revision))return;let reveal=false;
+    if(session.status==='READY')try{reveal=await claimPresentation(AsyncStorage,`gaas_match_open_v1:${auth.profile?.id}:${session.id}:${session.feed_revision}`,()=>mounted.current&&focused.current&&saveScope.current===scope);}catch{}
+    if(mounted.current&&focused.current&&saveScope.current===scope){setMatchReveal(reveal);setShowResults(true);}
+  }
+  const syncNotice=<DecisionQueueNotice status={optimistic&&guided.session&&!showResults&&resultAvailable(guided.session,discovery.state?.feed_revision)&&<ReadySignal active={!aiOpen&&guided.session.status==='READY'} owner={auth.profile?.id??''} session={guided.session.id} revision={guided.session.feed_revision}><ProposalsLink available busy={guided.busy} onPress={()=>void openResult()}/></ReadySignal>} compact session={guided.session} revision={discovery.state?.feed_revision} onReadSession={guided.session?guided.reload:undefined} onRestore={id=>{optimisticSeen.current.delete(id);setDecisions(previous=>previous.filter(entry=>entry.item.id!==id));setBrowsed(previous=>previous.filter(value=>value!==id));void discovery.reload();}}/>;
   return (
     <SafeAreaView edges={['top','left','right']} style={styles.screen}>
       <View testID="feed-live-fix" style={{flex:1,minHeight:0,width:'100%',maxWidth:440,alignSelf:'center'}}><ScrollView showsVerticalScrollIndicator={false} style={{flex:1,minHeight:0}} onLayout={event=>setCardViewportHeight(Math.round(event.nativeEvent.layout.height))} contentContainerStyle={[styles.shell,{maxWidth:440}]}><View onLayout={event=>setDiscoverHeaderHeight(Math.round(event.nativeEvent.layout.height))} style={{flexShrink:0}}>
@@ -668,7 +689,7 @@ function FeedContent() {
             )}
             {optimistic&&guided.session?.result_kind==='exploratory'&&<Text style={styles.empty}>Non hai espresso interessi positivi idonei. Queste sono proposte esplorative, non Like salvati.</Text>}
             {optimistic&&!topMatches.length&&<Text style={styles.empty}>Puoi ampliare i criteri nei filtri o avviare una nuova esplorazione. Non mostriamo un risultato inventato.</Text>}
-            <MatchSelection items={topMatches} chosenId={guided.session?.chosen_content_id} busy={guided.busy} canChoose={optimistic&&guided.session?.status!=='CHOSEN'} onChoose={match=>void guided.finish(match.id)} onOpen={setHeldAnalysis} onSave={match=>void bookmark(match)} onReason={setReasonCard}/>
+            <MatchSelection reveal={matchReveal} items={topMatches} chosenId={guided.session?.chosen_content_id} busy={guided.busy} canChoose={optimistic&&guided.session?.status!=='CHOSEN'} onChoose={match=>void guided.finish(match.id)} onOpen={setHeldAnalysis} onSave={match=>void bookmark(match)} onReason={setReasonCard}/>
 
             <Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={()=>{if(guided.session?.status==='CHOSEN')void discovery.otherSuggestions();else setShowResults(false);}}><Text style={styles.chatEntryText}>{guided.session?.status==='CHOSEN'?'Nuova esplorazione con questi criteri':'Continua a esplorare'}</Text></Pressable><Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={()=>{setAiOpen(true);changeDraft('Vorrei cambiare direzione: ');}}><Text style={styles.chatEntryText}>Cambia direzione</Text></Pressable>
             <Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={() => {if(discovery.ready&&discovery.state)void discovery.otherSuggestions();else resetSession();}}>
@@ -681,19 +702,17 @@ function FeedContent() {
           {!cardIsLoading && !showResults && item && (
             <View style={{position:'relative',marginHorizontal:16}}>
               <Animated.View
-                {...(optimistic?pan.panHandlers:{})}
                 style={[
                   styles.cardStage,
                   {
                     opacity: cardOpacity,
-                    transform: [{ scale: cardScale }, { translateY: cardLift },{translateX:cardPan},{rotate:cardPan.interpolate({inputRange:[-240,0,240],outputRange:reduceMotion?['0deg','0deg','0deg']:['-7deg','0deg','7deg']})}]
+                    transform: [{ scale: cardScale }, { translateY: cardLift }]
                   }
                 ]}
               >
-                <View pointerEvents={actionsDisabled ? 'none' : 'auto'}>
-                  <Animated.Text style={{position:'absolute',zIndex:2,top:16,left:16,color:ui.colors.accent,backgroundColor:ui.colors.surface,padding:8,opacity:cardPan.interpolate({inputRange:[-80,0,80],outputRange:[1,0,1]})}}>Scorri: interesse / non adesso</Animated.Text>
+                <SwipeDeck ref={deck} scope={`${auth.profile?.id}:${discovery.state?.feed_revision}`} cardId={item.id} nextItem={rankedPool.find(entry=>entry.id!==item.id&&!decidedIds.has(entry.id))} enabled={optimistic} disabled={actionsDisabled} availableHeight={cardViewportHeight===undefined?undefined:Math.max(0,cardViewportHeight-discoverHeaderHeight-16)} onSwipe={type=>swipe(type)}><View ref={posterOrigin} collapsable={false} pointerEvents={actionsDisabled ? 'none' : 'auto'}>
                   <ContentCard platforms={discovery.config?.vocabulary.platforms} platformIds={discovery.state?.intent.platform_ids.length?discovery.state.intent.platform_ids:discovery.config?.preferred_platform_ids} availabilityModes={discovery.state?.intent.availability_modes} region={discovery.config?.region} availableHeight={cardViewportHeight===undefined?undefined:Math.max(0,cardViewportHeight-discoverHeaderHeight-16)} depth item={item} diagnosticContext={{revision:discovery.state?.feed_revision??0,card_index:pool.findIndex(c=>c.id===item.id)}} onPlatformOpen={trackPlatformClick} onHold={() => { if (!actionsDisabled) setHeldAnalysis(item); }} />
-                </View>
+                </View></SwipeDeck>
               </Animated.View>
             </View>
           )}
@@ -713,14 +732,14 @@ function FeedContent() {
         )}
 
       </ScrollView>
-      {!showResults&&<DecisionActions disabled={actionsDisabled||!item} onDiscard={()=>void swipe('left')} onInterest={()=>void swipe('right')} onSave={()=>{if(item)void bookmark(item);}} onWatched={()=>{if(item)setRatingCard(item);}}/>}
-      <ChatInvitation onPress={()=>setAiOpen(true)} refine={!!guided.session?.readiness?.question}/>{localNotice&&<Text accessibilityLiveRegion="polite" style={{fontFamily:v.font,color:v.colors.muted,fontSize:12,paddingHorizontal:16,paddingBottom:4}}>{localNotice}</Text>}
+      {!showResults&&<DecisionActions saved={savedCard===item?.id} disabled={actionsDisabled||!item} onDiscard={()=>void swipe('left')} onInterest={()=>void swipe('right')} onSave={()=>{if(item)void bookmark(item);}} onWatched={()=>{if(item)setRatingCard(item);}}/>}
+      <View style={{flexShrink:0}}><ChatInvitation onPress={()=>setAiOpen(true)} refine={!!guided.session?.readiness?.question}/></View>{localNotice&&!showResults&&<Text accessibilityLiveRegion="polite" style={{fontFamily:v.font,color:v.colors.muted,fontSize:12,paddingHorizontal:16,paddingBottom:4}}>{localNotice}</Text>}
       </View>
 
       {actionGuide&&<Modal transparent animationType="none" onRequestClose={()=>setActionGuide(false)}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>Le tue scelte</Text><Text style={styles.empty}>Cuore: ti interessa. Scarta: non per questa ricerca. Salva: lo ritrovi nel Vault. Già visto: puoi dare un giudizio.</Text><Pressable style={styles.textAction} onPress={()=>{setActionGuide(false);if(draftOwner)void AsyncStorage.setItem('gaas_actions_v1:'+draftOwner,'seen');}}><Text style={styles.empty}>Ho capito</Text></Pressable></View></View></Modal>}
       {!!reasonCard&&<Modal transparent onRequestClose={()=>setReasonCard('')}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>Perché questa proposta?</Text><Text style={styles.empty}>{reasonCard}</Text><Text style={styles.empty}>Motivazioni dalle regole di selezione, non probabilità di gradimento.</Text><Pressable onPress={()=>setReasonCard('')}><Text style={styles.empty}>Chiudi</Text></Pressable></View></View></Modal>}
       {ratingCard&&<Modal transparent animationType="fade" onRequestClose={()=>setRatingCard(undefined)}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>{ratingCard.title}: già visto</Text><Text style={styles.empty}>Il giudizio aggiorna il gusto duraturo. Non salva automaticamente nel Vault.</Text>{(['watched_liked','watched_disliked'] as const).map(kind=><Pressable key={kind} disabled={axisBusy} style={styles.primary} onPress={()=>{void rateCard(ratingCard,kind);}}><Text style={styles.primaryText}>{kind==='watched_liked'?'Apprezzato':'Non apprezzato'}</Text></Pressable>)}<Pressable disabled={axisBusy} accessibilityRole="button" onPress={()=>{void markSeen(ratingCard);}}><Text style={styles.empty}>Già visto, senza esprimere un giudizio</Text></Pressable><Pressable disabled={axisBusy} onPress={()=>setRatingCard(undefined)}><Text style={styles.empty}>Annulla</Text></Pressable></View></View></Modal>}
-      {aiOpen&&<DiscoveryChat open={aiOpen} onClose={()=>setAiOpen(false)} draft={aiDraft} onDraft={changeDraft} onSend={()=>{void sendAiMessage();}} discovery={discovery} reference={chatContext?.title} referenceItem={chatContext}/>}
+      {aiOpen&&<DiscoveryChat proposalsAvailable={guided.session?.status==='READY'&&resultAvailable(guided.session,discovery.state?.feed_revision)} onProposals={()=>{setAiOpen(false);void openResult();}} open={aiOpen} onClose={()=>setAiOpen(false)} draft={aiDraft} onDraft={changeDraft} onSend={()=>{void sendAiMessage();}} discovery={discovery} reference={chatContext?.title} referenceItem={chatContext}/>}
       <Modal visible={filtersOpen} transparent animationType="slide" onRequestClose={()=>setFiltersOpen(false)}><View style={styles.aiBackdrop}><View style={styles.aiSheet}><Pressable accessibilityRole="button" style={styles.textAction} onPress={()=>setFiltersOpen(false)}><Text style={styles.empty}>Chiudi filtri</Text></Pressable><ScrollView>{discovery.state&&discovery.config&&<DiscoveryFilters intent={discovery.state.intent} config={discovery.config} busy={discovery.busy} onApply={discovery.updateIntent} onReset={discovery.reset}/>}</ScrollView></View></View></Modal>
       {heldAnalysis&&<ContentDetails item={heldAnalysis} onClose={()=>setHeldAnalysis(undefined)}/>}
       <Modal visible={premiumPrompt} transparent animationType="fade" onRequestClose={() => setPremiumPrompt(false)}>

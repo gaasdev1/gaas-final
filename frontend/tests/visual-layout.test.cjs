@@ -10,7 +10,7 @@ const primitive=kind=>({children,style,accessibilityLabel,numberOfLines,resizeMo
  'data-kind':kind,'data-style':JSON.stringify(flatten(style)),
  'data-label':accessibilityLabel,'data-lines':numberOfLines,'data-fit':resizeMode,
 },children);
-const rn={Platform:{OS:'web',select:values=>values.web},StyleSheet:{create:x=>x},
+const rn={Platform:{OS:'web',select:values=>values.web},StyleSheet:{create:x=>x},Easing:{out:x=>x,cubic:x=>x},Animated:{Value:class {constructor(value){this.value=value;}interpolate(){return this.value;}},View:primitive('View')},
  useWindowDimensions:()=>({width:390,height:568,fontScale}),
  AccessibilityInfo:{isReduceMotionEnabled:async()=>true},
  ...Object.fromEntries(['View','Text','Pressable','ImageBackground','Image','Modal','ScrollView','TextInput','KeyboardAvoidingView','ActivityIndicator'].map(k=>[k,primitive(k)]))};
@@ -21,12 +21,15 @@ function load(file){
  const m=new Module(filename);m.paths=Module._nodeModulePaths(path.dirname(filename));compiled.set(filename,m);
  m.require=name=>{
   if(name==='react-native')return rn;
+  if(name==='@react-navigation/native')return {useIsFocused:()=>true};
+  if(name==='react-native-reanimated')return {__esModule:true,default:{View:primitive('View')},useSharedValue:value=>({value}),useAnimatedStyle:fn=>fn(),interpolateColor:(_,__,colors)=>colors[0]};
   if(name==='expo-linear-gradient')return {LinearGradient:primitive('Gradient')};
   if(name==='react-native-safe-area-context')return {SafeAreaView:primitive('SafeAreaView')};
   if(name==='lucide-react-native')return new Proxy({},{get:()=>()=>null});
   if(name==='@/services/diagnostics')return {recordUIEvent:()=>{throw Error('No diagnostics in rendering');}};
   if(name==='@/services/decision-sync')return {useDecisionQueue:()=>queueState,decisionQueue:{reconcile:()=>{throw Error('No requests in rendering');}}};
   if(name.startsWith('@/')){const stem=name.slice(2);return load(stem+(fs.existsSync(path.resolve(__dirname,'..',stem+'.ts'))?'.ts':'.tsx'));}
+  if(name.startsWith('./')){const stem=path.relative(path.resolve(__dirname,'..'),path.resolve(path.dirname(filename),name));return load(stem+(fs.existsSync(path.resolve(__dirname,'..',stem+'.ts'))?'.ts':'.tsx'));}
   return require(name);
  };
  m._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,filename);
@@ -86,4 +89,44 @@ test('ordinary queue operations are silent; uncertain decisions expose only the 
 test('the isolated ready link appears only when its caller confirms availability',()=>{
  assert.equal(html(ProposalsLink,{available:false,busy:false,onPress:()=>{}}),'');
  assert(html(ProposalsLink,{available:true,busy:false,onPress:()=>{}}).includes('Vedi le proposte'));
+});
+
+test('the actual card renderer shows translated genre aliases once',()=>{
+ const markup=html(DiscoverCard,{item:{...item,genres:['Animation','Animazione','Comedy','Commedia']}});
+ assert.equal((markup.match(/Animazione/g)||[]).length,1);
+ assert.equal((markup.match(/Commedia/g)||[]).length,1);
+ assert(!markup.includes('Animation'));
+});
+
+const {MatchSelection}=load('components/MatchSelection.tsx');
+test('cinematic results preserve ranked order, all existing actions, and do not preselect a choice',()=>{
+ const noop=()=>{},a={...item,id:'A',title:'PRIMARY'},b={...item,id:'B',title:'SECOND'},c={...item,id:'C',title:'THIRD'};
+ const markup=html(MatchSelection,{reveal:false,items:[a,b,c].map(item=>({item,reason:'EXISTING REASON'})),busy:false,canChoose:true,onChoose:noop,onOpen:noop,onSave:noop,onReason:noop});
+ assert(markup.indexOf('PRIMARY')<markup.indexOf('SECOND'));assert(markup.indexOf('SECOND')<markup.indexOf('THIRD'));
+ assert(!markup.includes('Scelta confermata'));assert.equal((markup.match(/>Scelgo questo titolo</g)||[]).length,3);assert(markup.includes('Salva nel Vault'));
+});
+test('missing discovery artwork and absent metadata have truthful final fallbacks',()=>{
+ const markup=html(DiscoverCard,{item:{...item,image_url:undefined,release_year:undefined,genres:[]}});
+ assert(markup.includes('Poster non disponibile'));assert(markup.includes('Disponibilità da verificare'));assert(!markup.includes('undefined min'));
+});
+test('historical confirmed choice remains distinct from an available primary recommendation',()=>{
+ const noop=()=>{},markup=html(MatchSelection,{reveal:false,chosenId:'chosen',items:[{item:{...item,id:'chosen'},reason:'Existing reason'}],busy:false,canChoose:false,onChoose:noop,onOpen:noop,onSave:noop,onReason:noop});
+ assert(markup.includes('Scelta confermata'));assert(!markup.includes('>Scelgo questo titolo<'));assert(!markup.includes('Mostra subito'));
+});
+
+test('the four discovery controls dispatch four distinct existing actions',()=>{
+ const called=[],props={disabled:false,onDiscard:()=>called.push('discard-search'),onInterest:()=>called.push('interest'),onSave:()=>called.push('vault-only'),onWatched:()=>called.push('consumption-editor')};
+ const tree=DecisionActions(props),actions=tree.props.children.props.children;
+ assert.equal(actions.length,4);for(const action of actions)action.props.onPress();
+ assert.deepEqual(called,['discard-search','interest','vault-only','consumption-editor']);
+});
+
+const {DiscoverDetails}=load('components/DiscoverCard.tsx');
+test('the original discovery detail keeps its modal and close action',()=>{
+ const markup=html(DiscoverDetails,{item,onClose:()=>{}});
+ assert(markup.includes('data-kind="Modal"'));assert(markup.includes('data-label="Chiudi dettagli"'));assert(markup.includes('Cerca trailer su YouTube'));
+});
+test('the embedded Vault detail reuses the body and actions without nesting another modal',()=>{
+ const markup=html(DiscoverDetails,{item,presentation:'embedded',onClose:()=>{}});
+ assert(!markup.includes('data-kind="Modal"'));assert(!markup.includes('data-label="Chiudi dettagli"'));assert(markup.includes('Dove guardarlo'));assert(markup.includes('Cerca trailer su YouTube'));
 });

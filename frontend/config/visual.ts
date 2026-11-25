@@ -5,5 +5,4 @@ export const visual={
  font:Platform.select({web:'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',ios:'System',default:'sans-serif'}),
  space:{xs:4,sm:8,md:16,lg:24},radius:{small:12,medium:18,pill:28},icon:{size:22,stroke:2},touch:48,
 };
-const names:Record<string,string>={action:'Azione',adventure:'Avventura',animation:'Animazione',comedy:'Commedia',crime:'Crime',documentary:'Documentario',drama:'Dramma',family:'Famiglia',fantasy:'Fantasy',history:'Storico',horror:'Horror',music:'Musica',mystery:'Mistero',romance:'Romantico','science fiction':'Fantascienza','sci-fi':'Fantascienza',thriller:'Thriller',war:'Guerra',western:'Western',kids:'Bambini',talk:'Talk show','action & adventure':'Azione e avventura','sci-fi & fantasy':'Fantascienza e fantasy'};
-export const genreLabel=(value:string)=>names[value.trim().toLowerCase()]??value;
+export {genreLabel} from '@/services/genres';

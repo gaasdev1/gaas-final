@@ -1,4 +1,6 @@
 from uuid import UUID
+from typing import Literal
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +13,16 @@ from app.db import get_db
 from app.models.entities import Profile, UserPreference
 
 router = APIRouter(prefix="/profile", tags=["profile"])
+
+class AvatarChoice(BaseModel):
+    avatar_id: Literal['astronaut', 'detective', 'robot', 'dragon', 'explorer', 'popcorn']
+
+@router.put('/avatar')
+async def change_avatar(body: AvatarChoice, user: Profile = Depends(current_user), db: AsyncSession = Depends(get_db)) -> dict:
+    # Existing profile column; never accepts another owner or an arbitrary URL.
+    user.avatar_url = 'gaas-avatar:' + body.avatar_id
+    await db.commit()
+    return {'ok': True, 'avatar_id': body.avatar_id}
 
 
 @router.post("/ensure")
