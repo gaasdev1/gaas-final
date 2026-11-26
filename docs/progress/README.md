@@ -2,6 +2,13 @@
 
 Archivio dei rapporti canonici, con riferimenti personali rimossi. Le copie precedenti degli stessi documenti, log, credenziali e dati privati restano locali.
 
+- [Match diretto e durata a 3 secondi — 26 novembre 2026](GAAS-match-direct-2026-11-26.md)
+- [Reveal premium: diagnosi e limiti — 26 novembre 2026](GAAS-premium-match-2026-11-26.md)
+- [Cinematic minimalism — 26 novembre 2026](GAAS-cinematic-minimalism-2026-11-26.md)
+- [Match, Onboarding e Per te — 26 novembre 2026](GAAS-targeted-motion-2026-11-26.md)
+- [Dieci animazioni: sorgenti e verifica — 26 novembre 2026](GAAS-ten-motion-sources-2026-11-26.md)
+- [Avvio per il collaboratore](../DEVELOPMENT-HANDOFF.md)
+
 - [Vault UI e motion design — 25 novembre 2026](GAAS-vault-motion-2026-11-25.md)
 
 - [Phase 02 Swipe e Match cinematografici — 25 novembre 2026](GAAS-swipe-match-motion-phase02-2026-11-25.md)

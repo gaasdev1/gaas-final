@@ -1,6 +1,15 @@
-import {View,Text,Pressable} from 'react-native';
-import {HelpCircle,MessageCircle} from 'lucide-react-native';
+import {View,Text,Pressable,useWindowDimensions} from 'react-native';
+import {HelpCircle,MessageCircle,SlidersHorizontal} from 'lucide-react-native';
 import {visual as v} from '@/config/visual';
-export function ProposalsLink({available,busy,onPress}:{available:boolean;busy:boolean;onPress:()=>void}){return available?<Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={{minHeight:48,justifyContent:'center'}}><Text style={{fontFamily:v.font,color:v.colors.accent,fontSize:14}}>Vedi le proposte</Text></Pressable>:null;}
-export function DiscoverHeader({category,onCategory,onHelp}:{category:string;onCategory:(category:'movie'|'tv')=>void;onHelp:()=>void}){return <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16,paddingVertical:2,gap:8}}><Text style={{fontFamily:v.font,color:v.colors.text,fontSize:21,fontWeight:'700',letterSpacing:1}}>GAAS<Text style={{color:v.colors.accent}}>·</Text></Text><View style={{flexDirection:'row',backgroundColor:v.colors.surface,borderRadius:24,padding:3}}>{([{key:'movie',label:'Film'},{key:'tv',label:'Serie TV'}] as const).map(entry=><Pressable accessibilityRole="button" accessibilityState={{selected:category===entry.key}} key={entry.key} onPress={()=>onCategory(entry.key)} style={{minHeight:44,paddingHorizontal:12,justifyContent:'center',borderRadius:22,backgroundColor:category===entry.key?v.colors.raised:'transparent'}}><Text style={{fontFamily:v.font,fontSize:14,color:category===entry.key?v.colors.accent:v.colors.muted,fontWeight:'500'}}>{entry.label}</Text></Pressable>)}</View><Pressable accessibilityRole="button" accessibilityLabel="Aiuto sulle azioni" onPress={onHelp} style={{minWidth:48,minHeight:48,alignItems:'center',justifyContent:'center'}}><HelpCircle size={20} color={v.colors.muted}/></Pressable></View>;}
+import {CategorySwitch} from './CategorySwitch';
+export function DiscoverHeader({category,onCategory,onHelp,onConfigure}:{category:string;onCategory:(category:'movie'|'tv')=>void;onHelp:()=>void;onConfigure?:()=>void}){
+ const {fontScale}=useWindowDimensions(),expanded=fontScale>1.15;
+ const selector=<CategorySwitch category={category} onCategory={onCategory}/>;
+ const Icon=onConfigure?SlidersHorizontal:HelpCircle;
+ return <View style={{paddingHorizontal:12,paddingTop:4,paddingBottom:8,gap:8}}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}>
+  <Text accessibilityLabel="GAAS" style={{fontFamily:v.font,color:v.colors.text,fontSize:24,fontWeight:'700',letterSpacing:-.5}}>GAAS<Text style={{color:v.colors.accent}}>.</Text></Text>
+  {!expanded&&selector}
+  <Pressable accessibilityRole="button" accessibilityLabel={onConfigure?'Modifica i criteri della ricerca':'Aiuto sulle azioni'} onPress={onConfigure??onHelp} style={{minWidth:44,minHeight:48,alignItems:'center',justifyContent:'center'}}><Icon size={v.icon.size} strokeWidth={v.icon.stroke} color={v.colors.muted}/></Pressable>
+ </View>{expanded&&selector}</View>;
+}
 export function ChatInvitation({onPress,refine=false}:{onPress:()=>void;refine?:boolean}){return <View style={{paddingHorizontal:16,paddingVertical:6,backgroundColor:v.colors.background}}><Pressable accessibilityRole="button" accessibilityLabel="Parla con GAAS" onPress={onPress} style={{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10}}><MessageCircle size={22} color={v.colors.accent}/><Text style={{fontFamily:v.font,fontSize:15,lineHeight:22,color:v.colors.text}}>Che cosa ti va stasera?</Text></Pressable></View>;}

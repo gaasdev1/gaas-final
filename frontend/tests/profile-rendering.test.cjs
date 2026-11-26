@@ -12,7 +12,7 @@ function load(file){const filename=path.resolve(__dirname,'..',file);if(memo.has
  if(name==='lucide-react-native')return new Proxy({},{get:()=>()=>null});
  if(name==='@react-navigation/native')return {useIsFocused:()=>true};
  if(name==='@react-native-async-storage/async-storage')return {__esModule:true,default:{}};
- if(name==='./Motion')return {useReducedMotion:()=>true,MotionPressable:primitive('Pressable'),MotionEntry:primitive('View')};
+ if(name==='./Motion')return {useReducedMotion:()=>true,useMotionPreferenceReady:()=>true,MotionPressable:primitive('Pressable'),MotionEntry:primitive('View')};
  if(name==='@/services/api')return {api:{put:()=>{throw Error('No writes allowed in static rendering');}}};
  if(name==='@/services/discovery')return {discoveryError:()=>''};
  if(name==='./MobileUI')return {Section:({title,children,action})=>React.createElement('section',{},React.createElement('h2',{},title),action,children),Sheet:primitive('Sheet'),QuietAction:primitive('Action'),Button:primitive('Button'),uiStyles:{}};

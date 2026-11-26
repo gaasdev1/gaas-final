@@ -30,3 +30,26 @@ test('long historical labels reserve multiple text lines instead of being clippe
  const layout=bubbleLayout([{id:'a',label:'TEST ONLY una preferenza storica molto lunga da conservare',support:1,explanation:''}],288,2);
  assert(layout.items[0].capsule);assert(layout.items[0].height>=196);assert(layout.height>=layout.items[0].height);
 });
+
+test('packing is deterministic, organic and preserves the evidence sizes when the viewport changes',()=>{
+ const values=Array.from({length:6},(_,i)=>({id:String(i),label:'Gusto '+i,support:i===1?2:1,explanation:''})),before=JSON.stringify(values);
+ const phone=bubbleLayout(values,358),desktop=bubbleLayout(values,588);
+ assert.deepEqual(phone,bubbleLayout(values,358));assert.equal(JSON.stringify(values),before);
+ assert(new Set(phone.items.map(x=>Math.round(x.x))).size>3);
+ assert(new Set(phone.items.map(x=>Math.round(x.y))).size>3);
+ for(const [i,item] of phone.items.entries()){assert.equal(item.width,i===1?136:112);assert.equal(item.width,desktop.items[i].width);}
+});
+
+test('capsules and circles coexist without overlap across width, enlarged text and data changes',()=>{
+ const values=Array.from({length:27},(_,i)=>({id:String(i),label:i%5?'Gusto '+i:'Preferenza storica con una etichetta molto lunga da conservare',support:i%2+1,explanation:''}));
+ for(const width of [180,288,358,588])for(const font of [1,1.4,2])for(const selected of [values,values.slice(0,6),values.slice().reverse()]){
+  const layout=bubbleLayout(selected,width,font);assert.equal(layout.items.length,selected.length);
+  for(const [i,a] of layout.items.entries()){
+   assert(a.x>=-.001&&a.x+a.width<=width+.001&&a.y>=0&&a.y+a.height<=layout.height+.001);
+   for(const b of layout.items.slice(i+1)){
+    if(!a.capsule&&!b.capsule)assert(Math.hypot(a.x+a.width/2-b.x-b.width/2,a.y+a.height/2-b.y-b.height/2)>=(a.width+b.width)/2+4);
+    else assert(a.y+a.height<=b.y||b.y+b.height<=a.y);
+   }
+  }
+ }
+});

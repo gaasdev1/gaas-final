@@ -1,9 +1,10 @@
 import {useCinematicMotion,measureMotionRect} from '@/components/CinematicMotion';
-import {mayCelebrateSave} from '@/services/cinematic-motion';
+import {mayCelebrateSave,observeDeparture} from '@/services/cinematic-motion';
 import {matchExplanation} from '@/services/match-explanation';
-import {claimPresentation} from '@/services/presentation-events';
 import {resultAvailable} from '@/services/guided-state';
-import {DiscoverHeader,ChatInvitation,ProposalsLink} from '@/components/DiscoverChrome';
+import {canPresentMatch,matchRevealKey,prepareMatchPresentation,completeMatchPresentation} from '@/services/match-presentation';
+import {useIsFocused} from '@react-navigation/native';
+import {DiscoverHeader,ChatInvitation} from '@/components/DiscoverChrome';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {DecisionActions} from '@/components/DecisionActions';
 import {MatchSelection} from '@/components/MatchSelection';
@@ -17,7 +18,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Heart, MessageCircle, RotateCcw, Sparkles, X,User, Bookmark, Eye, HelpCircle, ChevronDown } from 'lucide-react-native';
 import {SwipeDeck,type SwipeDeckHandle} from '@/components/SwipeDeck';
-import {ReadySignal} from '@/components/ReadySignal';
 import {motion} from '@/config/motion';
 import { ActivityIndicator, AccessibilityInfo, Animated, Easing, PanResponder, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import {useGuided} from '@/services/guided';
@@ -217,6 +217,7 @@ function matchMicrocopy(item: Content, type: MatchKind) {
 export default function Feed() {return <AuthGate mode="authenticated"><FeedContent/></AuthGate>;}
 
 function FeedContent() {
+  const screenFocused=useIsFocused();
   const {width:windowWidth,fontScale}=useWindowDimensions();
   const [cardViewportHeight,setCardViewportHeight]=useState<number>();
   const [discoverHeaderHeight,setDiscoverHeaderHeight]=useState(0);
@@ -650,17 +651,26 @@ function FeedContent() {
   }
 
   const [matchReveal,setMatchReveal]=useState(false);
-  async function openResult(){const session=guided.session,scope=saveScope.current;if(!session||!resultAvailable(session,discovery.state?.feed_revision))return;let reveal=false;
-    if(session.status==='READY')try{reveal=await claimPresentation(AsyncStorage,`gaas_match_open_v1:${auth.profile?.id}:${session.id}:${session.feed_revision}`,()=>mounted.current&&focused.current&&saveScope.current===scope);}catch{}
-    if(mounted.current&&focused.current&&saveScope.current===scope){setMatchReveal(reveal);setShowResults(true);}
+  const openedResult=useRef<string>(),openingResult=useRef<string>(),[revealScope,setRevealScope]=useState(''),[matchDeparture,setMatchDeparture]=useState<{item:Content;from:NonNullable<Awaited<ReturnType<typeof measureMotionRect>>>}>();
+  const resultScope=`${auth.profile?.id}:${guided.session?.id}:${guided.session?.feed_revision}`;
+  async function openResult(){const session=guided.session,scope=saveScope.current,owner=auth.profile?.id;if(!owner||!session||!resultAvailable(session,discovery.state?.feed_revision))return;const operationKey=`${owner}:${session.id}:${session.feed_revision}:${scope}`;if(openingResult.current===operationKey||openedResult.current===resultScope)return;openingResult.current=operationKey;const applicable=()=>mounted.current&&focused.current&&saveScope.current===scope&&authSession.getState().profile?.id===owner&&guidedLive.current.session?.id===session.id&&resultAvailable(guidedLive.current.session,discoveryLive.current.state?.feed_revision);
+    try{let reveal=false;const previous=item,measured=previous?measureMotionRect(posterOrigin):Promise.resolve(undefined);
+      const plan=canPresentMatch(session,discovery.state?.feed_revision)?await prepareMatchPresentation(AsyncStorage,matchRevealKey(owner,session),applicable):{reveal:false};
+      if(!plan)return;reveal=plan.reveal;
+      if(applicable()){openedResult.current=resultScope;setAiOpen(false);setMatchDeparture(undefined);setRevealScope(resultScope);setMatchReveal(reveal);setShowResults(true);if(reveal&&previous)observeDeparture(measured,()=>mounted.current&&focused.current&&saveScope.current===scope&&guidedLive.current.session?.id===session.id&&discoveryLive.current.state?.feed_revision===session.feed_revision,from=>setMatchDeparture({item:previous,from}));}
+    }finally{if(openingResult.current===operationKey)openingResult.current=undefined;}
   }
-  const syncNotice=<DecisionQueueNotice status={optimistic&&guided.session&&!showResults&&resultAvailable(guided.session,discovery.state?.feed_revision)&&<ReadySignal active={!aiOpen&&guided.session.status==='READY'} owner={auth.profile?.id??''} session={guided.session.id} revision={guided.session.feed_revision}><ProposalsLink available busy={guided.busy} onPress={()=>void openResult()}/></ReadySignal>} compact session={guided.session} revision={discovery.state?.feed_revision} onReadSession={guided.session?guided.reload:undefined} onRestore={id=>{optimisticSeen.current.delete(id);setDecisions(previous=>previous.filter(entry=>entry.item.id!==id));setBrowsed(previous=>previous.filter(value=>value!==id));void discovery.reload();}}/>;
+  useEffect(()=>{
+    if(!optimistic||!screenFocused||showResults||actionGuide||filtersOpen||ratingCard||heldAnalysis||!auth.profile?.id||!resultAvailable(guided.session,discovery.state?.feed_revision))return;
+    void openResult();
+  },[optimistic,screenFocused,showResults,aiOpen,actionGuide,filtersOpen,ratingCard,heldAnalysis,auth.profile?.id,guided.session?.id,guided.session?.status,guided.session?.feed_revision,guided.session?.readiness?.ready,guided.session?.result_kind,guided.session?.final_items[0]?.id,discovery.state?.feed_revision]);
+  const syncNotice=<DecisionQueueNotice compact session={guided.session} revision={discovery.state?.feed_revision} onReadSession={guided.session?guided.reload:undefined} onRestore={id=>{optimisticSeen.current.delete(id);setDecisions(previous=>previous.filter(entry=>entry.item.id!==id));setBrowsed(previous=>previous.filter(value=>value!==id));void discovery.reload();}}/>;
   return (
     <SafeAreaView edges={['top','left','right']} style={styles.screen}>
       <View testID="feed-live-fix" style={{flex:1,minHeight:0,width:'100%',maxWidth:440,alignSelf:'center'}}><ScrollView showsVerticalScrollIndicator={false} style={{flex:1,minHeight:0}} onLayout={event=>setCardViewportHeight(Math.round(event.nativeEvent.layout.height))} contentContainerStyle={[styles.shell,{maxWidth:440}]}><View onLayout={event=>setDiscoverHeaderHeight(Math.round(event.nativeEvent.layout.height))} style={{flexShrink:0}}>
-        <DiscoverHeader category={category} onCategory={key=>resetSession(normalizeCategory(key))} onHelp={()=>setActionGuide(true)}/>
+        <DiscoverHeader category={category} onCategory={key=>resetSession(normalizeCategory(key))} onHelp={()=>setActionGuide(true)} onConfigure={discovery.state?()=>setFiltersOpen(true):undefined}/>
 
-        <View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap"}}>{discovery.state&&<Pressable accessibilityRole="button" accessibilityLabel="Vedi criteri della ricerca" onPress={()=>setFiltersOpen(true)} style={{flex:1,minWidth:140,minHeight:44,paddingHorizontal:18,flexDirection:'row',alignItems:'center',gap:8}}><Text numberOfLines={1} style={{flex:1,fontFamily:v.font,color:v.colors.muted,fontSize:14}}>{discovery.state.intent.genres.slice(0,2).map(genreLabel).join(' · ')||'La tua ricerca'}{discovery.state.intent.max_minutes?` · Entro ${discovery.state.intent.max_minutes} min`:''}</Text><ChevronDown size={16} color={v.colors.muted}/></Pressable>}{syncNotice}</View>
+        <View style={{alignItems:'flex-start',paddingHorizontal:12}}>{syncNotice}</View>
         {discovery.error&&<View accessibilityRole="alert" style={styles.emptyBox}><Text style={styles.empty}>{discovery.error}</Text><Pressable accessibilityRole="button" onPress={()=>{void discovery.reload();}}><Text style={styles.empty}>Ricarica lo stato</Text></Pressable></View>}
         {!!params.category && !canonicalCategory(params.category) && <Text accessibilityLiveRegion="polite" style={styles.empty}>Questa categoria non è disponibile nella beta. Ti mostriamo Film.</Text>}
         {discovery.ready&&!optimistic&&<Text accessibilityRole="alert" style={styles.empty}>Non riesco ad avviare le decisioni. Puoi consultare il Profilo e riprovare il caricamento.</Text>}
@@ -675,9 +685,9 @@ function FeedContent() {
 
         {guided.error&&<View accessibilityRole="alert"><Text style={styles.empty}>{guided.error}</Text><Pressable accessibilityRole="button" onPress={()=>{void guided.reload();}}><Text style={styles.empty}>Verifica sessione</Text></Pressable></View>}
       </View>
-        {cardIsLoading && <View style={styles.center}><ActivityIndicator color="#D6FF3F" /></View>}
+        {cardIsLoading && !showResults && <View style={styles.center}><ActivityIndicator color="#D6FF3F" /></View>}
 
-        {!cardIsLoading && showResults && (
+        {showResults && (
           <View style={[styles.results,styles.resultsContent]}>
             <Text style={mobile.muted}>{guided.session?.status==='CHOSEN'?'✓ Salvata nella sessione':'La tua selezione'}</Text>
             <Text style={mobile.title}>{optimistic?(guided.session?.status==='CHOSEN'?'Scelta confermata':topMatches.length?`${topMatches.length} ${topMatches.length===1?'proposta':'proposte'} per te`:'Nessun candidato idoneo con questi criteri'):topMatches.length===3?'Questi sono i tre da guardare.':'Servono più segnali.'}</Text>
@@ -689,7 +699,7 @@ function FeedContent() {
             )}
             {optimistic&&guided.session?.result_kind==='exploratory'&&<Text style={styles.empty}>Non hai espresso interessi positivi idonei. Queste sono proposte esplorative, non Like salvati.</Text>}
             {optimistic&&!topMatches.length&&<Text style={styles.empty}>Puoi ampliare i criteri nei filtri o avviare una nuova esplorazione. Non mostriamo un risultato inventato.</Text>}
-            <MatchSelection reveal={matchReveal} items={topMatches} chosenId={guided.session?.chosen_content_id} busy={guided.busy} canChoose={optimistic&&guided.session?.status!=='CHOSEN'} onChoose={match=>void guided.finish(match.id)} onOpen={setHeldAnalysis} onSave={match=>void bookmark(match)} onReason={setReasonCard}/>
+            <MatchSelection onRevealComplete={()=>{const session=guidedLive.current.session,owner=authSession.getState().profile?.id;if(owner&&owner===auth.profile?.id&&session&&session.id===guided.session?.id&&session.feed_revision===discoveryLive.current.state?.feed_revision)void completeMatchPresentation(AsyncStorage,matchRevealKey(owner,session));}} key={resultScope} departure={revealScope===resultScope?matchDeparture:undefined} reveal={matchReveal&&revealScope===resultScope} items={topMatches} chosenId={guided.session?.chosen_content_id} busy={guided.busy} canChoose={optimistic&&guided.session?.status!=='CHOSEN'} onChoose={match=>void guided.finish(match.id)} onOpen={setHeldAnalysis} onSave={match=>void bookmark(match)} onReason={setReasonCard}/>
 
             <Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={()=>{if(guided.session?.status==='CHOSEN')void discovery.otherSuggestions();else setShowResults(false);}}><Text style={styles.chatEntryText}>{guided.session?.status==='CHOSEN'?'Nuova esplorazione con questi criteri':'Continua a esplorare'}</Text></Pressable><Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={()=>{setAiOpen(true);changeDraft('Vorrei cambiare direzione: ');}}><Text style={styles.chatEntryText}>Cambia direzione</Text></Pressable>
             <Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={() => {if(discovery.ready&&discovery.state)void discovery.otherSuggestions();else resetSession();}}>
@@ -739,8 +749,8 @@ function FeedContent() {
       {actionGuide&&<Modal transparent animationType="none" onRequestClose={()=>setActionGuide(false)}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>Le tue scelte</Text><Text style={styles.empty}>Cuore: ti interessa. Scarta: non per questa ricerca. Salva: lo ritrovi nel Vault. Già visto: puoi dare un giudizio.</Text><Pressable style={styles.textAction} onPress={()=>{setActionGuide(false);if(draftOwner)void AsyncStorage.setItem('gaas_actions_v1:'+draftOwner,'seen');}}><Text style={styles.empty}>Ho capito</Text></Pressable></View></View></Modal>}
       {!!reasonCard&&<Modal transparent onRequestClose={()=>setReasonCard('')}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>Perché questa proposta?</Text><Text style={styles.empty}>{reasonCard}</Text><Text style={styles.empty}>Motivazioni dalle regole di selezione, non probabilità di gradimento.</Text><Pressable onPress={()=>setReasonCard('')}><Text style={styles.empty}>Chiudi</Text></Pressable></View></View></Modal>}
       {ratingCard&&<Modal transparent animationType="fade" onRequestClose={()=>setRatingCard(undefined)}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>{ratingCard.title}: già visto</Text><Text style={styles.empty}>Il giudizio aggiorna il gusto duraturo. Non salva automaticamente nel Vault.</Text>{(['watched_liked','watched_disliked'] as const).map(kind=><Pressable key={kind} disabled={axisBusy} style={styles.primary} onPress={()=>{void rateCard(ratingCard,kind);}}><Text style={styles.primaryText}>{kind==='watched_liked'?'Apprezzato':'Non apprezzato'}</Text></Pressable>)}<Pressable disabled={axisBusy} accessibilityRole="button" onPress={()=>{void markSeen(ratingCard);}}><Text style={styles.empty}>Già visto, senza esprimere un giudizio</Text></Pressable><Pressable disabled={axisBusy} onPress={()=>setRatingCard(undefined)}><Text style={styles.empty}>Annulla</Text></Pressable></View></View></Modal>}
-      {aiOpen&&<DiscoveryChat proposalsAvailable={guided.session?.status==='READY'&&resultAvailable(guided.session,discovery.state?.feed_revision)} onProposals={()=>{setAiOpen(false);void openResult();}} open={aiOpen} onClose={()=>setAiOpen(false)} draft={aiDraft} onDraft={changeDraft} onSend={()=>{void sendAiMessage();}} discovery={discovery} reference={chatContext?.title} referenceItem={chatContext}/>}
-      <Modal visible={filtersOpen} transparent animationType="slide" onRequestClose={()=>setFiltersOpen(false)}><View style={styles.aiBackdrop}><View style={styles.aiSheet}><Pressable accessibilityRole="button" style={styles.textAction} onPress={()=>setFiltersOpen(false)}><Text style={styles.empty}>Chiudi filtri</Text></Pressable><ScrollView>{discovery.state&&discovery.config&&<DiscoveryFilters intent={discovery.state.intent} config={discovery.config} busy={discovery.busy} onApply={discovery.updateIntent} onReset={discovery.reset}/>}</ScrollView></View></View></Modal>
+      {aiOpen&&<DiscoveryChat open={aiOpen} onClose={()=>setAiOpen(false)} draft={aiDraft} onDraft={changeDraft} onSend={()=>{void sendAiMessage();}} discovery={discovery} reference={chatContext?.title} referenceItem={chatContext}/>}
+      <Modal visible={filtersOpen} transparent animationType="slide" onRequestClose={()=>setFiltersOpen(false)}><View style={styles.aiBackdrop}><View style={styles.aiSheet}><Pressable accessibilityRole="button" style={styles.textAction} onPress={()=>setFiltersOpen(false)}><Text style={styles.empty}>Chiudi filtri</Text></Pressable><ScrollView><Pressable accessibilityRole="button" onPress={()=>{setFiltersOpen(false);setActionGuide(true);}} style={styles.textAction}><Text style={styles.empty}>Aiuto sulle azioni</Text></Pressable>{discovery.state&&discovery.config&&<DiscoveryFilters intent={discovery.state.intent} config={discovery.config} busy={discovery.busy} onApply={discovery.updateIntent} onReset={discovery.reset}/>}</ScrollView></View></View></Modal>
       {heldAnalysis&&<ContentDetails item={heldAnalysis} onClose={()=>setHeldAnalysis(undefined)}/>}
       <Modal visible={premiumPrompt} transparent animationType="fade" onRequestClose={() => setPremiumPrompt(false)}>
         <View style={styles.aiBackdrop}>

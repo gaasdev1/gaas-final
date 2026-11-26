@@ -29,6 +29,12 @@ dist/
 build/
 coverage/
 
+# Local audit/export logs and verification manifests; canonical reports live in docs.
+/gaas-cinematic-minimalism-20261126/
+/gaas-match-direct-20261126/
+/gaas-match-slower-20261126/
+/gaas-premium-match-20261126/
+
 # Controlled ingestion checkpoints and Supabase CLI cache
 gaas-tmdb-checkpoint*.json*
 backend/supabase/.temp/

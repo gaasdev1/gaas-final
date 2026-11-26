@@ -1,6 +1,82 @@
-# GAAS — stato al 25 novembre 2026
+# GAAS — stato al 26 novembre 2026
 
-## Vault UI e motion design
+## Velocità Match — 3 secondi
+
+Dopo il riscontro dell'utente, scena rallentata proporzionalmente da 1,75 a
+3 secondi, con clock e chiusura sincronizzati. Skip e movimento ridotto invariati.
+166 test e TypeScript passati, incluso controllo che a 1,8 secondi la scena sia
+ancora in corso. Nessun reset del registro per riprodurre Match già visti.
+
+## Match diretto — eliminato il passaggio «Vedi le proposte»
+
+Rimosso il comando da Scopri e Chat, insieme al riquadro READY nel percorso
+ordinario. Risultato confermato aperto direttamente; registro di completamento
+separato dal vecchio claim anticipato, senza reset. La Chat cede il posto alla
+scena senza perdere la bozza; il risultato non aspetta il caricamento del Feed.
+166 test e TypeScript superati; export desktop/telefono riusciti. Preview PC
+aggiornata: bundle verificato byte per byte, vecchio comando assente e scena
+premium presente, nessun mock. La verifica visiva reale resta aperta per il
+limite Computer Use: non dedotta dai test o dal controllo HTTP della build.
+[Modifiche, lifecycle e mappa](progress/GAAS-match-direct-2026-11-26.md).
+
+## Match reale — trigger corretto e scena sovrapposta
+
+**Problema riaperto:** l'utente segnala ancora il solo riquadro da PC.
+La build finale è servita, ma l'esecuzione nella scheda non è verificata.
+Una lettura READ ONLY conferma READY con tre proposte sull'account di test
+documentato; non prova l'identità attualmente aperta. Nessun'altra modifica
+funzionale alla cieca, reset o nuova decisione. In attesa del riscontro mirato
+su ricarica e apertura delle proposte; collaudo browser ancora bloccato.
+
+Individuata la causa del solo riquadro: READY mostrava ReadySignal, mentre il
+reveal richiedeva un click successivo. Collegata la presentazione automatica al
+risultato confermato e implementato Modal cinematografico da 1750 ms: oscuramento,
+annuncio, luce lime, morph/rotazione 3D e riflesso diagonale. Scelta sempre esplicita.
+164 test e TypeScript passati; export desktop/telefono riusciti; nuovo bundle
+servito e verificato via HTTP. Nessuna modifica a backend, soglie o dati.
+Collaudo visivo effettivo ancora aperto per il limite Computer Use; chiesto
+all'utente un riscontro senza nuovi swipe. Non certificato tramite test simulati.
+[Diagnosi, sorgenti, fasi e limiti](progress/GAAS-premium-match-2026-11-26.md).
+
+## Cinematic minimalism — concept applicato, collaudo visivo aperto
+
+Scopri alleggerito con poster/gradiente, header e selettore misurato;
+navigazione con una sola sottolineatura, Vault più compatto, Per te e Match
+armonizzati senza rifare le animazioni. Profilo e Onboarding conservati.
+159 test e TypeScript passati; export desktop e telefono riusciti. La preview
+su localhost:8081 serve il nuovo export, verificato byte per byte via HTTP.
+Nessuna scrittura applicativa, modifica backend o dipendenza aggiunta.
+Cinque viewport finali ancora da osservare per il limite d'uso Computer Use;
+nessun nuovo screenshot autenticato o collaudo iPhone dichiarato.
+[Mappa, fonti, file e limiti](progress/GAAS-cinematic-minimalism-2026-11-26.md).
+
+## Match, onboarding e Per te — completamento mirato
+
+Interventi frontend implementati: morph del Match misurato nel contenitore,
+introduzione/domande/completamento onboarding e ingresso delle pagine visibili
+di Per te. 155 test e TypeScript passati; export desktop/mobile prodotti.
+Prove visive intermedie disponibili, ma collaudo completo dell'ultima build
+ancora aperto: Computer Use ha bloccato l'ultima azione per limite d'uso.
+Introduzione e completamento onboarding osservati solo nelle prime fasi;
+testo grande e casi finali richiedono ripresa del collaudo. Nessuna percentuale
+di beta pronta dedotta da questi risultati.
+[Rapporto e mappa](progress/GAAS-targeted-motion-2026-11-26.md) ·
+[29 fotogrammi con limiti dichiarati](progress/GAAS-targeted-motion-evidence-2026-11-26.html).
+
+## Dieci animazioni — sorgenti e confronto del 26 novembre
+
+Packing organico dei gusti, particelle dei traguardi e maniglia del Vault
+migliorati; sette interazioni già riuscite conservate. Fonti effettivamente lette,
+commit/versioni e licenze documentati per tutte e dieci. 144 test frontend,
+TypeScript ed export desktop/telefono superati; export desktop finale osservato
+nell'app autenticata. Sei gruppi di dati controllati con hash invariati.
+54 fotogrammi prima/dopo delle fixture disponibili nella galleria. Nessuna nuova
+scrittura applicativa reale, modifica backend o dipendenza aggiunta.
+Collaudo iPhone, VoiceOver e frame time nativi ancora aperti; beta non certificata.
+[Rapporto e mappa](progress/GAAS-ten-motion-sources-2026-11-26.md) ·
+[Galleria delle sequenze](progress/GAAS-ten-motion-evidence-2026-11-26.html).
+
+## Vault UI e motion design — 25 novembre
 
 Riassetto della collezione virtualizzata e dettaglio con profondità implementati.
 140 test frontend, TypeScript ed export desktop/telefono verificati; collezione

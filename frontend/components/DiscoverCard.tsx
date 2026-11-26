@@ -1,7 +1,7 @@
 import {uniqueGenres} from '@/services/genres';
 import {useRef,useEffect,useState,type ReactNode} from 'react';
 import {ImageBackground,Image,View,Text,Pressable,StyleSheet,Modal,ScrollView,Linking,useWindowDimensions} from 'react-native';
-import {Info,X,Play,Film} from 'lucide-react-native';
+import {ChevronDown,X,Play,Film} from 'lucide-react-native';
 import type {Content} from '@/types/content';
 import {visual as v,genreLabel} from '@/config/visual';
 import {recordUIEvent,entryImageReady} from '@/services/diagnostics';
@@ -25,18 +25,19 @@ export function DiscoverCard({item,onHold,diagnosticContext,depth=true,available
  const duration=item.content_type==='tv'?item.episode_runtime_minutes:item.runtime_minutes;
  const offerSummary=summarizeOffers(item.availability??[],platforms,platformIds,availabilityModes,region);
  // A poster keeps its own proportions. The page scrolls when the viewport is short.
- // Normal text sits on a dark bottom panel; enlarged text moves into normal flow.
+ // The measured copy has its own gradient; enlarged text moves into normal flow.
  const posterWidth=posterWidthForHeight(availableHeight);
  return <View style={{paddingTop:8,width:'100%',maxWidth:posterWidth,alignSelf:'center'}}>{depth&&<DeckBackdrop/>}<View style={s.card}>
   <Animated.View style={artwork}><ImageBackground accessibilityLabel={'Poster di '+item.title} source={item.image_url?{uri:item.image_url}:undefined} resizeMode="contain" onError={()=>setFailed(true)} style={s.image} onLoad={()=>{entryImageReady(item.id);recordUIEvent('card_image_loaded',{...diagnosticContext,image_ms:performance.now()-started.current});}}>
    {(!item.image_url||failed)&&<View style={s.placeholder}><Film size={48} color={v.colors.muted}/><Text style={s.meta}>Poster non disponibile</Text></View>}
   </ImageBackground></Animated.View>
   <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={[StyleSheet.absoluteFillObject,reflection]}><LinearGradient colors={['transparent','rgba(255,255,255,.7)','transparent']} start={{x:0,y:0}} end={{x:1,y:1}} style={{flex:1}}/></Animated.View>
-  <View pointerEvents="none" style={[StyleSheet.absoluteFillObject,{borderRadius:v.radius.medium,borderWidth:1,borderColor:'rgba(245,247,250,.12)'}]}/>
-    <Animated.View style={[s.copy,typography,fontScale<=1.3&&{position:'absolute',bottom:0,left:0,right:0,backgroundColor:'rgba(5,8,12,.95)'}]}><Text style={s.meta}>{[item.release_year,duration?`${duration} min${item.content_type==='tv'?'/ep.':''}`:null].filter(Boolean).join(' · ')}</Text>
+  <View pointerEvents="none" style={[StyleSheet.absoluteFillObject,{borderRadius:v.radius.poster,borderWidth:1,borderColor:v.colors.subtleBorder}]}/>
+    <Animated.View style={[s.copy,typography,fontScale<=1.3&&{position:'absolute',bottom:0,left:0,right:0,backgroundColor:'transparent'}]}>
+     {fontScale<=1.3&&<LinearGradient pointerEvents="none" colors={v.posterShade.colors} locations={v.posterShade.locations} style={{position:'absolute',top:-52,bottom:0,left:0,right:0}}/>}
      <Text numberOfLines={fontScale>1.3?undefined:2} style={s.title}>{item.title}</Text>
-     <Text numberOfLines={1} style={s.meta}>{uniqueGenres(item.genres).slice(0,3).map(genreLabel).join(' · ')}</Text>
-     <View style={s.bottom}><Text numberOfLines={1} style={[s.meta,{flex:1}]}>{offerSummary}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Dettagli di ${item.title}`} onPress={()=>setDetails(true)} onLongPress={onHold} style={s.icon}><Info size={22} strokeWidth={2} color={v.colors.text}/></Pressable></View>
+     <Text style={s.meta}>{[item.release_year,duration?`${duration} min${item.content_type==='tv'?'/ep.':''}`:null,...uniqueGenres(item.genres).slice(0,2).map(genreLabel)].filter(Boolean).join(' · ')}</Text>
+     <Pressable accessibilityRole="button" accessibilityLabel={`Trama e dettagli di ${item.title}`} onPress={()=>setDetails(true)} onLongPress={onHold} style={[s.bottom,{minHeight:48}]}><Text numberOfLines={fontScale>1.3?undefined:2} style={[s.meta,{flex:1,fontSize:12,lineHeight:18}]}>{offerSummary}</Text><ChevronDown size={22} strokeWidth={2} color={v.colors.text}/></Pressable>
     </Animated.View>
   {details&&<DiscoverDetails item={item} onClose={()=>setDetails(false)}/>}
  </View></View>;
@@ -61,4 +62,4 @@ export function DiscoverDetails({item,onClose,children,presentation,introProgres
   </ScrollView></View>;
  return presentation==='embedded'?panel:<Modal visible transparent animationType="none" onRequestClose={onClose}><View style={s.backdrop}>{panel}</View></Modal>;
 }
-const s=StyleSheet.create({card:{borderRadius:v.radius.medium,overflow:'hidden',backgroundColor:v.colors.surface},image:{width:'100%',aspectRatio:2/3},placeholder:{position:'absolute',top:30,alignSelf:'center',alignItems:'center',gap:8},shade:{position:'absolute',top:0,left:0,right:0,bottom:0},copy:{backgroundColor:v.colors.surface,paddingHorizontal:16,paddingTop:12,paddingBottom:4,gap:4},title:{fontFamily:v.font,fontSize:24,lineHeight:29,fontWeight:'600',color:v.colors.text},heading:{fontFamily:v.font,fontSize:18,fontWeight:'600',color:v.colors.text},body:{fontFamily:v.font,fontSize:15,lineHeight:21,color:v.colors.text,fontWeight:'400'},meta:{fontFamily:v.font,fontSize:14,lineHeight:21,color:v.colors.muted,fontWeight:'400'},bottom:{flexDirection:'row',alignItems:'center',gap:8},icon:{width:48,height:48,alignItems:'center',justifyContent:'center',borderRadius:24},backdrop:{flex:1,backgroundColor:'rgba(0,0,0,.72)',justifyContent:'center',padding:16},sheet:{maxHeight:'92%',maxWidth:640,width:'100%',alignSelf:'center',backgroundColor:v.colors.background,borderRadius:20,overflow:'hidden'},detailHeader:{padding:16,flexDirection:'row',alignItems:'center',gap:12},detailContent:{padding:20,paddingTop:0,gap:14},poster:{width:'100%',height:280},offer:{gap:4,paddingVertical:8,borderBottomWidth:1,borderBottomColor:v.colors.border},link:{minHeight:48,flexDirection:'row',alignItems:'center',gap:10}});
+const s=StyleSheet.create({card:{borderRadius:v.radius.poster,overflow:'hidden',backgroundColor:v.colors.surface},image:{width:'100%',aspectRatio:2/3},placeholder:{position:'absolute',top:30,alignSelf:'center',alignItems:'center',gap:8},shade:{position:'absolute',top:0,left:0,right:0,bottom:0},copy:{backgroundColor:v.colors.surface,paddingHorizontal:16,paddingTop:12,paddingBottom:4,gap:4},title:{fontFamily:v.font,...v.type.hero,fontWeight:'600',color:v.colors.text},heading:{fontFamily:v.font,fontSize:18,fontWeight:'600',color:v.colors.text},body:{fontFamily:v.font,fontSize:15,lineHeight:21,color:v.colors.text,fontWeight:'400'},meta:{fontFamily:v.font,fontSize:14,lineHeight:21,color:v.colors.muted,fontWeight:'400'},bottom:{flexDirection:'row',alignItems:'center',gap:8},icon:{width:48,height:48,alignItems:'center',justifyContent:'center',borderRadius:24},backdrop:{flex:1,backgroundColor:'rgba(0,0,0,.72)',justifyContent:'center',padding:16},sheet:{maxHeight:'92%',maxWidth:640,width:'100%',alignSelf:'center',backgroundColor:v.colors.background,borderRadius:20,overflow:'hidden'},detailHeader:{padding:16,flexDirection:'row',alignItems:'center',gap:12},detailContent:{padding:20,paddingTop:0,gap:14},poster:{width:'100%',height:280},offer:{gap:4,paddingVertical:8,borderBottomWidth:1,borderBottomColor:v.colors.border},link:{minHeight:48,flexDirection:'row',alignItems:'center',gap:10}});

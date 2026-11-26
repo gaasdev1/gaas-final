@@ -40,7 +40,6 @@ const {Chip,EditorialHero}=load('components/MobileUI.tsx');
 const {DiscoveryChat}=load('components/DiscoveryChat.tsx');
 const {DecisionActions}=load('components/DecisionActions.tsx');
 const {DecisionQueueNotice}=load('components/DecisionQueueNotice.tsx');
-const {ProposalsLink}=load('components/DiscoverChrome.tsx');
 const item={id:'fixture-only',title:'Un titolo molto lungo per una verifica locale',genres:['Drama'],image_url:'fixture:light',release_year:2020,content_type:'movie'};
 const html=(Component,props)=>renderToStaticMarkup(React.createElement(Component,props));
 const styles=markup=>[...markup.matchAll(/data-style="([^"]*)"/g)].map(m=>JSON.parse(m[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&')));
@@ -86,10 +85,7 @@ test('ordinary queue operations are silent; uncertain decisions expose only the 
  queueState={...queueState,records:[{phase:'uncertain',request_id:'fixture-only'}]};const before=JSON.stringify(queueState);
  const markup=html(DecisionQueueNotice,{onRestore:()=>{}});assert(markup.includes('Apri sincronizzazione'));assert(!markup.includes('Verifica salvataggi'));assert.equal(JSON.stringify(queueState),before);
 });
-test('the isolated ready link appears only when its caller confirms availability',()=>{
- assert.equal(html(ProposalsLink,{available:false,busy:false,onPress:()=>{}}),'');
- assert(html(ProposalsLink,{available:true,busy:false,onPress:()=>{}}).includes('Vedi le proposte'));
-});
+
 
 test('the actual card renderer shows translated genre aliases once',()=>{
  const markup=html(DiscoverCard,{item:{...item,genres:['Animation','Animazione','Comedy','Commedia']}});
@@ -122,6 +118,17 @@ test('the four discovery controls dispatch four distinct existing actions',()=>{
 });
 
 const {DiscoverDetails}=load('components/DiscoverCard.tsx');
+const {PremiumMatchReveal}=load('components/PremiumMatchReveal.tsx');
+test('premium result is a modal scene with the actual winner, visible 3D rotation and a separate sweep layer',()=>{
+ const markup=html(PremiumMatchReveal,{item,cinema:{playing:true,reduced:false,elapsed:{value:680},settle:()=>{}}}),values=styles(markup);
+ assert(markup.includes('data-kind="Modal"'));assert(markup.includes("IT&#x27;S A MATCH"));assert(markup.includes('data-label="Poster di '+item.title+'"'));
+ assert(values.some(s=>s.transform?.some(t=>t.rotateY==='68deg')));assert(markup.includes('Salta animazione e mostra le proposte'));
+ assert(markup.includes('data-fit="contain"'));assert(values.some(s=>s.width>150&&s.height===s.width*1.5));
+});
+test('premium missing artwork keeps the actual winner title and no synthetic poster',()=>{
+ const markup=html(PremiumMatchReveal,{item:{...item,image_url:undefined},cinema:{playing:true,reduced:false,elapsed:{value:1500},settle:()=>{}}});
+ assert(markup.includes(item.title));assert(!markup.includes('data-fit="contain"'));assert(!markup.includes('Scelta confermata'));
+});
 test('the original discovery detail keeps its modal and close action',()=>{
  const markup=html(DiscoverDetails,{item,onClose:()=>{}});
  assert(markup.includes('data-kind="Modal"'));assert(markup.includes('data-label="Chiudi dettagli"'));assert(markup.includes('Cerca trailer su YouTube'));

@@ -10,6 +10,11 @@ See [current status and validation](docs/STATUS.md) and the
 [progress reports](docs/progress/README.md). Historical reports describe their own
 build/date; they do not certify the latest checkpoint or distribution readiness.
 
+For the 26 November UI/motion checkpoint, start with the
+[collaborator handoff](docs/DEVELOPMENT-HANDOFF.md), including setup, verified
+checks and remaining visual/device tests. The Match reveal now plays over three
+seconds and opens directly from a confirmed result; choosing a title remains explicit.
+
 ### Run locally from the repository root
 
 Use Python 3.12 and the frontend lockfile. Supply credentials only in the ignored
