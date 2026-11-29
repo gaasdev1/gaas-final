@@ -2,6 +2,7 @@ import {visual as v} from '@/config/visual';
 import {Text} from '@/components/Typography';
 import { ReactNode } from 'react';
 import { Pressable, StyleSheet} from 'react-native';
+import {MotionPressable} from './Motion';
 
 export function ActionButton({
   children,
@@ -15,18 +16,18 @@ export function ActionButton({
   variant?: 'dark' | 'hot';
 }) {
   return (
-    <Pressable onPress={onPress} style={[styles.button, variant === 'hot' && styles.hot]}>
+    <MotionPressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.button, variant === 'hot' && styles.hot]}>
       {children}
       <Text style={[styles.label, variant === 'hot' && styles.hotLabel]}>{label}</Text>
-    </Pressable>
+    </MotionPressable>
   );
 }
 
 const styles = StyleSheet.create({
   button: {
     minWidth: 78,
-    height: 40,
-    borderRadius: 20,
+    minHeight: 44,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -42,7 +43,7 @@ const styles = StyleSheet.create({
   },
   label: {
     color: v.colors.text,
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '900'
   },
   hotLabel: {

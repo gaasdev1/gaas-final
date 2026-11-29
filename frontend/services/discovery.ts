@@ -48,8 +48,8 @@ export function useDiscovery(initialCategory?:'movie'|'tv') {
     return()=>{active=false;};
   },[chatOwner]);
   function publish(next:DiscoveryState) {latest.current=next;setState(next);setProposal([...next.conversation].reverse().find(entry=>entry.preference_proposal&&!entry.proposal_status)?.preference_proposal);}
-  async function first(next:DiscoveryState,scope:number) {
-    return await acceptFeedResponse(api.get<Page>('/discovery/feed',{params:{revision:next.feed_revision,offset:0}}).then(response=>response.data),scope,
+  async function first(next:DiscoveryState,scope:number,prepared?:Page) {
+    return await acceptFeedResponse(prepared?Promise.resolve(prepared):api.get<Page>('/discovery/feed',{params:{revision:next.feed_revision,offset:0}}).then(response=>response.data),scope,
       ()=>({active:alive.current,scope:generation.current}),next.feed_revision,0,result=>{setItems(result.items);setPage(result);});
   }
   async function reload() {
@@ -67,14 +67,16 @@ export function useDiscovery(initialCategory?:'movie'|'tv') {
     finally {locked.current=false;if(alive.current&&generation.current===scope){setLoading(false);setBooted(true);}}
   }
   useEffect(()=>{alive.current=true;void reload();return()=>{alive.current=false;generation.current++;};},[]);
-  async function mutate(action:(current:DiscoveryState)=>Promise<{state:DiscoveryState;operation?:string;preference_proposal?:Preferences;proposal_status?:string}>) {
+  async function mutate(action:(current:DiscoveryState)=>Promise<{state:DiscoveryState;operation?:string;preference_proposal?:Preferences;proposal_status?:string;page?:Page;guided_session?:GuidedSession;operation_replayed?:boolean}>) {
     if(locked.current||!latest.current)return false;
     locked.current=true;setBusy(true);setError('');setNotice('');const scope=++generation.current;const current=latest.current;const started=performance.now();
     try {
       const result=await action(current);if(!alive.current||generation.current!==scope)return false;
       const responseMs=performance.now()-started;
+      const prepared=!result.operation_replayed&&result.page?.revision===result.state.feed_revision&&result.guided_session?.feed_revision===result.state.feed_revision&&result.guided_session?.category===result.state.intent.category?result.page:undefined;
+      if(prepared)setInitialSession(result.guided_session);
       publish(result.state);
-      if(result.state.feed_revision!==current.feed_revision) {setLoading(true);if(!sameHardCriteria(result.state.intent,current.intent)||['preferences_saved','update_intent','more'].includes(result.operation??''))setItems([]);if(!await first(result.state,scope))return false;setNotice('Ricerca aggiornata');}
+      if(result.state.feed_revision!==current.feed_revision) {setLoading(true);if(!sameHardCriteria(result.state.intent,current.intent)||['preferences_saved','update_intent','more'].includes(result.operation??''))setItems([]);if(!await first(result.state,scope,prepared))return false;setNotice('Ricerca aggiornata');}
       if(result.operation)requestAnimationFrame(()=>console.info('GAAS_CHAT '+JSON.stringify({operation:result.operation,response_ms:Math.round(responseMs),total_ms:Math.round(performance.now()-started)})));
       return true;
     } catch(failure:any) {
@@ -108,7 +110,7 @@ export function useDiscovery(initialCategory?:'movie'|'tv') {
   async function sendChatEnvelope(envelope:ChatEnvelope){
     let outcome:any,rejectedCode:string|undefined;
     const result=await mutate(async()=>{
-      let response:any;try{response=(await api.post('/discovery/chat',chatPayload(envelope),{timeout:50000})).data;}catch(failure:any){if(failure?.response?.status===409)rejectedCode=failure.response.data?.detail?.code;throw failure;}if(!chatCurrent())throw Error('Account changed');if(response.request_id&&response.request_id!==envelope.request_id)throw Error('Operation mismatch');outcome=response;recordUIEvent('chat_response',{operation_id:envelope.request_id,duration_ms:envelope._started_at===undefined?0:Math.max(0,performance.now()-envelope._started_at),status:200});
+      let response:any;try{response=(await api.post('/discovery/chat',chatPayload(envelope),{timeout:50000,params:{include_feed:true}})).data;}catch(failure:any){if(failure?.response?.status===409)rejectedCode=failure.response.data?.detail?.code;throw failure;}if(!chatCurrent())throw Error('Account changed');if(response.request_id&&response.request_id!==envelope.request_id)throw Error('Operation mismatch');outcome=response;recordUIEvent('chat_response',{operation_id:envelope.request_id,duration_ms:envelope._started_at===undefined?0:Math.max(0,performance.now()-envelope._started_at),status:200});
       // A receipt may predate later intent/profile edits. Re-read current owned
       // state instead of installing the historical snapshot from the receipt.
       if(response.operation_replayed)response.state=(await api.get('/discovery/state')).data;

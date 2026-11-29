@@ -173,17 +173,17 @@ def explicit_filter_replacement(message,previous,vocab):
 from app.discovery import chat_operations as chat_ops
 
 @router.post('/chat')
-async def chat(payload:ChatRequest,user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db)):
+async def chat(payload:ChatRequest,user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db),include_feed:bool=False):
     owner=user.id  # ORM instances may expire when preparation releases its transaction.
     if not get_settings().discovery_chat_operations_enabled:
-        return await _chat_impl(payload,owner,db)
+        return await _chat_impl(payload,owner,db,include_feed=include_feed)
     if payload.request_id is None:raise HTTPException(409,detail={'code':'chat_reload_required'})
     lease=None
     try:
         previous=await store.state(db,owner)
         lease=await chat_ops.claim(db,owner,payload,previous['version'])
         if lease.response is not None:return {**lease.response,'operation_replayed':True}
-        return await _chat_impl(payload,owner,db,lease,previous)
+        return await _chat_impl(payload,owner,db,lease,previous,include_feed=include_feed)
     except BaseException as error:
         await db.rollback()
         if lease and lease.response is None:
@@ -207,7 +207,7 @@ async def cancel_chat(request_id:UUID,payload:ChatRequest,owner:UUID=Depends(ver
     if not get_settings().discovery_chat_operations_enabled:raise HTTPException(503,detail={'code':'chat_migration_required'})
     return await chat_ops.cancel(db,owner,request_id,payload)
 
-async def _chat_impl(payload,owner,db,lease=None,previous=None):
+async def _chat_impl(payload,owner,db,lease=None,previous=None,*,include_feed=False):
     preparation_started=perf_counter()
     previous=previous or await store.state(db,owner)
     if payload.version!=previous['version']:raise HTTPException(409,detail={'code':'stale_discovery'})
@@ -274,6 +274,9 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None):
                     operation,second_usage=await converse(payload.message,[] if independent else previous['conversation'],model_intent,prefs.model_dump(mode='json'),vocab,selected,proposed,retrieval,False)
                     usage={'provider':usage['provider'],'model':usage['model'],'steps':2,'input_tokens':(usage.get('input_tokens') or 0)+(second_usage.get('input_tokens') or 0),'output_tokens':(usage.get('output_tokens') or 0)+(second_usage.get('output_tokens') or 0)}
         except TimeoutError:raise HTTPException(504,detail={'code':'ai_timeout'}) from None
+    record=timings.get()
+    if record is not None:
+        record['interpret']=(perf_counter()-preparation_started)*1000-record.get('gemini',0)-record.get('llm',0)
     if lease:await chat_ops.before_apply(db,lease)
     if operation.preference_proposal:await validate_generated_terms(db,operation.preference_proposal,retained=prefs)
     next_intent=operation.intent.model_dump(mode='json') if operation.operation=='update_intent' else previous['intent']
@@ -318,9 +321,22 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None):
     if refs:assistant_entry['catalog_references']=refs[:6]
     if operation.preference_proposal:assistant_entry['preference_proposal']=operation.preference_proposal.model_dump(mode='json')
     conversation=[*history,{'id':operation_id+':user','operation_id':operation_id,'role':'user','content':redact(payload.message)},assistant_entry]
-    updated=await store.update(db,owner,previous,next_intent,conversation,recompute=changed,reset=operation.operation=='more',skip_seen=operation.operation=='more')
+    # No account lock/connection is held across the model. Acquire in the same
+    # order as decisions before updating state and creating the new session.
+    bundled=include_feed and changed
+    if bundled:
+        with span('chat_user_lock'):await db.execute(text('SELECT id FROM profiles WHERE id=:user FOR UPDATE'),{'user':owner})
+    with span('chat_intent'):
+        updated=await store.update(db,owner,previous,next_intent,conversation,recompute=changed,reset=operation.operation=='more',skip_seen=operation.operation=='more')
     response={'state':store.public_state(updated),'operation':operation.operation,'preference_proposal':operation.preference_proposal.model_dump(mode='json') if operation.preference_proposal else None,
       'usage':usage,'feed_updated':changed,'assistant_message':assistant,'request_id':operation_id,'focus_question':focus_question}
+    if bundled:
+        from app.discovery.feed_page import page as fresh_page
+        from app.discovery import guided
+        with span('chat_session'):
+            response['guided_session']=await guided.start(db,owner,updated['feed_revision'],locked_state=updated,commit=False)
+        with span('chat_feed'):
+            response['page']=await fresh_page(db,owner,updated['feed_revision'],commit=False)
     if lease:await chat_ops.complete(db,lease,response)
     with span('commit'):await db.commit()
     return response

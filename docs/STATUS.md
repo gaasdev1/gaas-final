@@ -1,5 +1,24 @@
 # GAAS — stato al 29 novembre 2026
 
+## Pulsanti e navigazione a bolla
+
+Barra inferiore a pillola in flusso, safe area rispettata, selezione160ms e
+pressione75ms con ritorno elastico. Feedback uniforme sui pulsanti web e sulle
+primitive condivise; blocchi anti-doppio invio conservati. App autenticata
+controllata a320/390/430px e desktop, composer a finestra bassa.251 test frontend
+e TypeScript passati; iPhone fisico e testo Safari ingrandito restano aperti.
+[Screenshot, file e limiti](progress/GAAS-pulsanti-bolla-2026-11-29.md).
+
+## Chat — riduzione del percorso completo
+
+Claim combinato e bundle transazionale intento+Feed+sessione: nel confronto
+isolato equivalente acquisizioni4→2, mediana1006,6→699,1ms senza modello;
+con modello simulato acquisizioni5→3, mediana1424,6→1112,6ms (n7/caso/versione).
+Prova desktop autenticata e ricarica riuscite, ricevute e preferenze conservate.
+Campione reale completo6,30s: p95 remoto≤2s non dimostrato; restano costo DB/rete
+e rivalidazione pre-reveal. Nessun deploy o nuovo modello.
+[Misure, confronto e limiti](progress/GAAS-chat-latenza-2026-11-29.md).
+
 ## Filtri e presentazione Match — ultimo aggiornamento
 
 Anno e voto pubblico condivisi fra Filtri, onboarding, Profilo e Chat; applicazione

@@ -64,7 +64,7 @@ test('large text can expand the title and stays on an opaque readable surface',(
 });
 test('informative preferences have no button state; editable preferences retain their handler',()=>{
  const readonly=Chip({label:'Dramma',tone:'positive'});assert.equal(readonly.type,rn.View);assert.equal(readonly.props.onPress,undefined);
- const onPress=()=>{};const editable=Chip({label:'Dramma',onPress,selected:true});assert.equal(editable.type,rn.Pressable);assert.equal(editable.props.onPress,onPress);assert.equal(editable.props.accessibilityRole,'button');
+ const onPress=()=>{};const editable=Chip({label:'Dramma',onPress,selected:true});assert.equal(editable.props.onPress,onPress);assert.equal(editable.props.accessibilityRole,'button');
 });
 test('editorial fallback preserves a vertical poster instead of using landscape cover',()=>{
  const poster=html(EditorialHero,{item,onOpen:()=>{},onSave:()=>{}});

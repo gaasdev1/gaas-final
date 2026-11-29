@@ -24,6 +24,8 @@ def accepts_gzip(header):
 class PreviewStaticHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header('Vary','Accept-Encoding')
+        if Path(self.translate_path(self.path)).suffix not in {'.js','.css','.json','.svg','.png','.jpg','.jpeg','.ttf','.woff','.woff2'}:
+            self.send_header('Cache-Control','no-store')
         super().end_headers()
 
     def send_head(self):

@@ -29,20 +29,34 @@ def payload_digest(payload):
     return hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
 
 async def claim(db,owner,payload,current_version):
-    await ensure_ready(db)
     key=payload.request_id or uuid4()
     digest=payload_digest(payload)
-    prior=(await db.execute(text('SELECT * FROM discovery_chat_operations WHERE user_id=:u AND request_id=:r'),{'u':owner,'r':key})).mappings().first()
-    if prior:
+    # One statement preserves replay-before-version validation. A concurrent
+    # conflicting insert can be invisible to this statement's MVCC snapshot;
+    # the empty-result branch below still performs the fresh busy lookup.
+    from sqlalchemy.exc import DBAPIError
+    try:
+        prior=(await db.execute(text("""WITH prior AS MATERIALIZED (
+          SELECT * FROM discovery_chat_operations WHERE user_id=:u AND request_id=:r),
+          inserted AS (
+            INSERT INTO discovery_chat_operations(user_id,request_id,payload_hash,base_version,status,deadline)
+            SELECT :u,:r,:hash,CAST(:version AS bigint),'RUNNING',clock_timestamp()+interval '90 seconds'
+            WHERE CAST(:version AS bigint)=CAST(:current AS bigint) AND NOT EXISTS(SELECT 1 FROM prior)
+            ON CONFLICT DO NOTHING RETURNING *)
+          SELECT prior.*,false claimed FROM prior
+          UNION ALL SELECT inserted.*,true claimed FROM inserted"""),
+          {'u':owner,'r':key,'hash':digest,'version':payload.version,'current':current_version})).mappings().first()
+    except DBAPIError as error:
+        if getattr(error.orig,'sqlstate',None)=='42P01':
+            raise HTTPException(503,detail={'code':'chat_migration_required'}) from None
+        raise
+    if prior and not prior['claimed']:
         if prior['payload_hash']!=digest:raise HTTPException(409,detail={'code':'chat_request_reused'})
         if prior['status']=='COMPLETED':
             await db.rollback();return Operation(owner,key,prior['response'])
         raise HTTPException(409,detail={'code':'chat_busy' if prior['status'] in ('RUNNING','UNCERTAIN') else 'chat_operation_closed','request_id':str(key)})
     if payload.version!=current_version:raise HTTPException(409,detail={'code':'stale_discovery'})
-    found=await db.scalar(text("""INSERT INTO discovery_chat_operations(user_id,request_id,payload_hash,base_version,status,deadline)
-      VALUES(:u,:r,:hash,:version,'RUNNING',clock_timestamp()+interval '90 seconds')
-      ON CONFLICT DO NOTHING RETURNING request_id"""),{'u':owner,'r':key,'hash':digest,'version':payload.version})
-    if found is None:
+    if prior is None:
         active=await db.scalar(text("SELECT request_id FROM discovery_chat_operations WHERE user_id=:u AND status IN ('RUNNING','UNCERTAIN')"),{'u':owner})
         raise HTTPException(409,detail={'code':'chat_busy','request_id':str(active or key)})
     await db.commit()

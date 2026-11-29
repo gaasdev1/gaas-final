@@ -202,19 +202,28 @@ async def current_public(db,user,revision):
     return await public(db,dict(row)) if row else None
 
 
-async def start(db,user,revision):
+async def start(db,user,revision,*,locked_state=None,commit=True):
     await require_ready(db)
     # Restoring an existing owned session is a read. Keep the serialized path
     # below for creation; do not acquire account/state write locks on each reload.
-    current=await current_public(db,user,revision)
+    # A fresh state returned by UPDATE in this transaction is already locked.
+    # The caller must hold the account lock first (same order as decisions).
+    if locked_state is not None and (locked_state['user_id']!=user or locked_state['feed_revision']!=revision):
+        raise HTTPException(409,detail={'code':'stale_feed'})
+    current=await current_public(db,user,revision) if locked_state is None else None
     if current:
-        await db.commit();return current
-    await db.execute(text('SELECT id FROM profiles WHERE id=:user FOR UPDATE'),{'user':user})
-    state=(await db.execute(text('SELECT * FROM discovery_states WHERE user_id=:user FOR UPDATE'),{'user':user})).mappings().first()
+        if commit:await db.commit()
+        return current
+    if locked_state is None:
+        await db.execute(text('SELECT id FROM profiles WHERE id=:user FOR UPDATE'),{'user':user})
+        state=(await db.execute(text('SELECT * FROM discovery_states WHERE user_id=:user FOR UPDATE'),{'user':user})).mappings().first()
+    else:state=locked_state
     if not state or state['feed_revision']!=revision:raise HTTPException(409,detail={'code':'stale_feed'})
     prior=(await db.execute(text("SELECT * FROM discovery_sessions WHERE user_id=:user AND status IN ('ACTIVE','READY','CHOSEN') ORDER BY created_at DESC LIMIT 1"),{'user':user})).mappings().first()
     if prior and prior['feed_revision']==revision:
-        result=await public(db,dict(prior));await db.commit();return result
+        result=await public(db,dict(prior))
+        if commit:await db.commit()
+        return result
     await db.execute(text("UPDATE discovery_sessions SET status='SUPERSEDED',updated_at=now() WHERE user_id=:user AND status IN ('ACTIVE','READY')"),{'user':user})
     key=uuid4()
     created=(await db.execute(text('''INSERT INTO discovery_sessions(id,user_id,category,feed_revision,intent,candidate_ids,result_kind)
@@ -240,7 +249,9 @@ async def start(db,user,revision):
               SELECT user_id,:new,content_id,decision_kind,request_id,confirmed_at FROM discovery_session_decisions WHERE user_id=:user AND session_id=:old AND content_id=ANY(:ids)'''),{'new':key,'user':user,'old':prior['id'],'ids':compatible})
             selected=await select_final(db,creation,advance_stability=False,history_bootstrap=current_policy().compatibility_version=='compatibility-v2')
     if selected is None and current_policy().compatibility_version=='compatibility-v2':selected=await select_final(db,dict(created),history_bootstrap=True)
-    result=await public(db,selected if selected is not None else {**dict(created),'_decision_count':0});await db.commit();return result
+    result=await public(db,selected if selected is not None else {**dict(created),'_decision_count':0})
+    if commit:await db.commit()
+    return result
 
 
 def validate_catalog(row,entries):

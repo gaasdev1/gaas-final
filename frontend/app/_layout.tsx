@@ -1,5 +1,6 @@
 import {receiveNativeAuthLink} from '@/services/native-auth-link';
 import {visual} from '@/config/visual';
+import {controlMotionCSS} from '@/config/control-motion';
 import {FontProvider} from '@/components/FontProvider';
 import {subscribeUserData,resetUserDataSignals} from '@/services/user-data';
 import 'react-native-gesture-handler';
@@ -20,7 +21,7 @@ export default function RootLayout() {
   useEffect(()=>{if(Platform.OS==='web')return;const listener=Linking.addEventListener('url',({url})=>receiveNativeAuthLink(url));return()=>listener.remove();},[]);
   useEffect(()=>{
     if(Platform.OS!=='web')return;
-    const sheet=document.createElement('style');sheet.textContent='html,body,input,textarea,button{font-family:'+visual.font+'}[role="button"]:focus-visible,[role="tab"]:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid '+visual.colors.accent+'!important;outline-offset:3px!important}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}';document.head.appendChild(sheet);return()=>sheet.remove();
+    const sheet=document.createElement('style');sheet.textContent=controlMotionCSS+'html,body,input,textarea,button{font-family:'+visual.font+'}[role="button"]:focus-visible,[role="tab"]:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid '+visual.colors.accent+'!important;outline-offset:3px!important}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}';document.head.appendChild(sheet);return()=>sheet.remove();
   },[]);
   const state = useAuthState();
   useEffect(()=>{void decisionQueue.setAccount(state.status==='ready'?state.profile?.id:undefined);},[state.status,state.profile?.id]);

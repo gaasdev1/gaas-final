@@ -21,8 +21,8 @@ export function MotionEntry({children,delay=0,duration,initialScale=.96,style,ki
 }
 export function MotionPressable({children,contentStyle,onPressIn,onPressOut,style,...props}:Omit<PressableProps,'children'>&{children:ReactNode;contentStyle?:StyleProp<ViewStyle>}){
  const reduced=useReducedMotion(),scale=useRef(new Animated.Value(1)).current;
- const animate=(toValue:number)=>{scale.stopAnimation();if(reduced)scale.setValue(1);else Animated.timing(scale,{toValue,duration:motion.press,easing:motion.ease,useNativeDriver:true}).start();};
+ const animate=(toValue:number)=>{scale.stopAnimation();if(reduced)scale.setValue(1);else if(toValue===1)Animated.spring(scale,{toValue:1,stiffness:520,damping:32,mass:.45,useNativeDriver:true}).start();else Animated.timing(scale,{toValue,duration:75,easing:motion.ease,useNativeDriver:true}).start();};
  useEffect(()=>()=>scale.stopAnimation(),[scale]);
  useEffect(()=>{if(reduced){scale.stopAnimation();scale.setValue(1);}},[reduced,scale]);
- return <Pressable {...props} style={state=>[typeof style==='function'?style(state):style,state.pressed&&!props.disabled?{opacity:.65}:null]} onPressIn={event=>{animate(.94);onPressIn?.(event);}} onPressOut={event=>{animate(1);onPressOut?.(event);}}><Animated.View style={[{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},contentStyle,{transform:[{scale}]}]}>{children}</Animated.View></Pressable>;
+ return <Pressable {...props} {...({dataSet:{gaasMotion:'true'}} as any)} style={state=>[typeof style==='function'?style(state):style,state.pressed&&!props.disabled?{opacity:.84}:null]} onPressIn={event=>{if(!props.disabled)animate(.965);onPressIn?.(event);}} onPressOut={event=>{animate(1);onPressOut?.(event);}}><Animated.View style={[{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},contentStyle,{transform:[{scale}]}]}>{children}</Animated.View></Pressable>;
 }

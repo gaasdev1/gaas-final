@@ -123,6 +123,11 @@ def connect_end(connection,connection_record):
     record=timings.get();started=connection_record.info.pop('_gaas_connect_started',None)
     if record is not None and started is not None:record['db_connect']=record.get('db_connect',0)+(perf_counter()-started)*1000
 
+@event.listens_for(engine.sync_engine,'checkout')
+def connection_acquired(connection,connection_record,proxy):
+    record=timings.get()
+    if record is not None:record['db_acquisitions']=record.get('db_acquisitions',0)+1
+
 from sqlalchemy.orm import Session
 @event.listens_for(Session,'after_transaction_create')
 def transaction_start(session,transaction):

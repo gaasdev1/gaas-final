@@ -18,13 +18,13 @@ const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve
 const intent={category:'movie',personalization:'usual',moods:[],genres:[],exclude_genres:[],platform_ids:[],platform_required:false,availability_modes:['flatrate'],max_minutes:null,min_year:null,max_year:null,languages:[],popularity:'any',excluded_content_ids:[]};
 const initial={intent,conversation:[],version:1,feed_revision:1};
 function harness(saved=new Map()){
- let owner='TEST_A',cursor=0,cells=[],effects=[],pending=[],response=deferred(),storageWait,failStorage=false,cancelStatus='ABANDONED',recoverable=false,receiptStatus='RUNNING';const calls=[],events=[];
+ let owner='TEST_A',cursor=0,cells=[],effects=[],pending=[],response=deferred(),storageWait,failStorage=false,cancelStatus='ABANDONED',recoverable=false,receiptStatus='RUNNING';const calls=[],events=[],gets=[];
  const react={useRef:value=>{const i=cursor++;return cells[i]??(cells[i]={current:value});},useState:initial=>{const i=cursor++;if(!(i in cells))cells[i]=initial;return[cells[i],next=>{cells[i]=typeof next==='function'?next(cells[i]):next;}];},useEffect:(fn,deps)=>{const i=cursor++;if(!effects[i]||deps.some((d,j)=>d!==effects[i].deps[j]))pending.push(()=>{effects[i]?.cleanup?.();effects[i]={deps,cleanup:fn()};});}};
  const storage={getAllKeys:async()=>[...saved.keys()],getItem:async key=>saved.get(key),setItem:async(key,value)=>{if(failStorage)throw Error('TEST storage failure');if(storageWait)await storageWait.promise;saved.set(key,value);},removeItem:async key=>saved.delete(key)};
- const api={get:async route=>route==='/discovery/bootstrap'?{data:{config:{ready:true,chat_operations_enabled:true,ai_ready:true},state:initial,page:{items:[],revision:1,next_offset:null}}}:route==='/discovery/state'?{data:initial}:route.startsWith('/discovery/feed')?{data:{items:[],revision:2,next_offset:null}}:(receiptStatus==='ABSENT'?Promise.reject({response:{status:404}}):{data:{status:receiptStatus,recoverable}}),post:async(route,body)=>{calls.push({route,body});if(route.endsWith('/cancel'))return {data:{status:cancelStatus}};if(route.endsWith('/release'))return {data:{status:'ABANDONED'}};return response.promise;}};
+ const api={get:async route=>(gets.push(route),route==='/discovery/bootstrap'?{data:{config:{ready:true,chat_operations_enabled:true,ai_ready:true},state:initial,page:{items:[],revision:1,next_offset:null}}}:route==='/discovery/state'?{data:initial}:route.startsWith('/discovery/feed')?{data:{items:[],revision:2,next_offset:null}}:(receiptStatus==='ABSENT'?Promise.reject({response:{status:404}}):{data:{status:receiptStatus,recoverable}})),post:async(route,body)=>{calls.push({route,body});if(route.endsWith('/cancel'))return {data:{status:cancelStatus}};if(route.endsWith('/release'))return {data:{status:'ABANDONED'}};return response.promise;}};
  const {useDiscovery}=load('services/discovery.ts',n=>n==='react'?react:n==='react-native'?{AppState:{addEventListener:()=>({remove(){}})}}:n==='@react-native-async-storage/async-storage'?{__esModule:true,default:storage}:n==='./api'?{api,authSession:{getState:()=>({status:'ready',profile:{id:owner}}),takeBootstrap:()=>undefined}}:n==='./feed-response'?responses:n==='./chat-presentation'?presentation:n==='./diagnostics'?{recordUIEvent:(...args)=>events.push(args)}:undefined);
  const render=()=>{cursor=0;const result=useDiscovery();const work=pending;pending=[];work.forEach(fn=>fn());return result;};
- return{saved,calls,events,render,ready:async()=>{render();await tick();render();await tick();return render();},receiptStatus:value=>receiptStatus=value,cancelStatus:value=>cancelStatus=value,recoverable:()=>recoverable=true,owner:value=>owner=value,hold:()=>{storageWait=deferred();return storageWait;},fail:()=>failStorage=true,answer:(operation='inform')=>{const sent=calls.find(c=>c.route==='/discovery/chat').body;response.resolve({data:{request_id:sent.request_id,operation,feed_updated:operation==='update_intent',state:{...initial,version:2,feed_revision:operation==='update_intent'?2:1,conversation:[{id:sent.request_id+':user',operation_id:sent.request_id,role:'user',content:sent.message},{id:sent.request_id+':assistant',operation_id:sent.request_id,role:'assistant',content:'TEST RESPONSE'}]}}});},reject:(code='ai_timeout',status=504)=>response.reject({response:{status,data:{detail:{code}}}})};
+ return{saved,calls,events,gets,render,ready:async()=>{render();await tick();render();await tick();return render();},receiptStatus:value=>receiptStatus=value,cancelStatus:value=>cancelStatus=value,recoverable:()=>recoverable=true,owner:value=>owner=value,hold:()=>{storageWait=deferred();return storageWait;},fail:()=>failStorage=true,answer:(operation='inform',extra={})=>{const sent=calls.find(c=>c.route==='/discovery/chat').body;response.resolve({data:{request_id:sent.request_id,operation,feed_updated:operation==='update_intent',state:{...initial,version:2,feed_revision:operation==='update_intent'?2:1,conversation:[{id:sent.request_id+':user',operation_id:sent.request_id,role:'user',content:sent.message},{id:sent.request_id+':assistant',operation_id:sent.request_id,role:'assistant',content:'TEST RESPONSE'}]},...extra}});},reject:(code='ai_timeout',status=504)=>response.reject({response:{status,data:{detail:{code}}}})};
 }
 test('local bubble and composer callback precede delayed storage and HTTP; response never clears a later draft',async()=>{
  const h=harness();let discovery=await h.ready();const storage=h.hold();let draft='TEST MESSAGE';
@@ -102,4 +102,24 @@ test('return to cards requires this applied operation, matching revision and unc
  const applied={operation:'update_intent',feed_updated:true,feed_revision:4};assert(presentation.shouldReturnToCards(applied,{current:true,revision:4}));
  for(const outcome of [{...applied,operation:'inform'},{...applied,operation:'clarify'},{...applied,operation:'propose_preference'},{...applied,operation_replayed:true},{...applied,feed_updated:false}])assert(!presentation.shouldReturnToCards(outcome,{current:true,revision:4}));
  assert(!presentation.shouldReturnToCards(applied,{current:false,revision:4}));assert(!presentation.shouldReturnToCards(applied,{current:true,revision:5}));assert(!presentation.nearChatBottom(0,500,2000));
+});
+
+
+test('committed matching chat snapshot installs cards and session without another feed call',async()=>{
+ const h=harness(),d=await h.ready();const flight=d.chat('TEST REFINE');await tick();
+ const page={items:[{id:'TEST_CARD'}],revision:2,next_offset:null};
+ const session={id:'TEST_SESSION',category:'movie',feed_revision:2,status:'ACTIVE',final_items:[]};
+ h.answer('update_intent',{page,guided_session:session});await flight;const result=h.render();
+ assert.deepEqual(result.items,page.items);assert.equal(result.initialSession.id,'TEST_SESSION');
+ assert.equal(h.gets.filter(route=>route==='/discovery/feed').length,0);
+});
+
+test('mismatched or historical snapshot cannot replace the current authenticated feed',async()=>{
+ for(const extra of [{page:{items:[{id:'STALE'}],revision:1},guided_session:{category:'movie',feed_revision:1}},
+ {operation_replayed:true,page:{items:[{id:'OLD_RECEIPT'}],revision:2},guided_session:{category:'movie',feed_revision:2}}]){
+  const h=harness(),d=await h.ready();const flight=d.chat('TEST SNAPSHOT');await tick();h.answer('update_intent',extra);await flight;
+  const result=h.render();assert(!result.items.some(card=>['STALE','OLD_RECEIPT'].includes(card.id)));
+  assert.equal(result.initialSession,undefined);
+  if(extra.operation_replayed)assert(h.gets.includes('/discovery/state'));else assert(h.gets.includes('/discovery/feed'));
+ }
 });
