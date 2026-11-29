@@ -1,6 +1,9 @@
+import {takeNativeAuthLink} from '@/services/native-auth-link';
+import {visual as brand} from '@/config/visual';
+import {Text,TextInput} from '@/components/Typography';
 import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { authApi, authSession } from '@/services/api';
 import { authMessage, type AuthSession } from '@/services/session-manager';
 import { errorStatus } from '@/services/session-manager';
@@ -24,7 +27,7 @@ export default function AuthCallback() {
         if (Platform.OS === 'web') {
           url = window.location.href;
           window.history.replaceState(null, '', '/auth/callback');
-        } else url = await Linking.getInitialURL();
+        } else url = takeNativeAuthLink() ?? await Linking.getInitialURL();
         if (!url) throw new InvalidAuthLink();
         const { kind, session } = await validateAuthCallback(url, authApi);
         if (!active) return;
@@ -62,7 +65,7 @@ export default function AuthCallback() {
 
   return <View style={styles.screen}>
     <Text style={styles.title}>{phase === 'recovery' ? 'Scegli una nuova password' : 'Ritorno a GAAS'}</Text>
-    {phase === 'loading' && <ActivityIndicator color="#D6FF3F" />}
+    {phase === 'loading' && <ActivityIndicator color={brand.colors.accent} />}
     {message ? <Text accessibilityRole="alert" style={styles.text}>{message}</Text> : null}
     {phase === 'recovery' && <>
       <TextInput accessibilityLabel="Nuova password" placeholder="Nuova password" placeholderTextColor="#9AA0AC" secureTextEntry value={password} onChangeText={setPassword} editable={!saving} style={styles.input} />
@@ -74,8 +77,8 @@ export default function AuthCallback() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#0F1115', justifyContent: 'center', padding: 24, gap: 18 },
-  title: { color: '#F5F5F5', fontSize: 28, fontWeight: '800' }, text: { color: '#B8BCC6', lineHeight: 23 },
-  input: { color: '#F5F5F5', backgroundColor: '#1D222B', padding: 16, borderRadius: 16 },
-  button: { backgroundColor: '#D6FF3F', padding: 16, borderRadius: 20, alignItems: 'center' }
+  screen: { flex: 1, backgroundColor: brand.colors.background, justifyContent: 'center', padding: 24, gap: 18 },
+  title: { color: brand.colors.text, fontSize: 28, fontWeight: '800' }, text: { color: brand.colors.muted, lineHeight: 23 },
+  input: { color: brand.colors.text, backgroundColor: '#1D222B', padding: 16, borderRadius: 16 },
+  button: { backgroundColor: brand.colors.accent, padding: 16, borderRadius: 20, alignItems: 'center' }
 });

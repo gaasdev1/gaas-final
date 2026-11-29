@@ -7,10 +7,10 @@ let fontScale=1;
 let queueState={records:[],error:null,reconciledCount:0,receiptChecks:{}};
 const flatten=value=>Array.isArray(value)?Object.assign({},...value.filter(Boolean).map(flatten)):value??{};
 const primitive=kind=>({children,style,accessibilityLabel,numberOfLines,resizeMode,...rest})=>React.createElement('div',{
- 'data-kind':kind,'data-style':JSON.stringify(flatten(style)),
+ 'data-kind':kind,'data-style':JSON.stringify(flatten(typeof style==='function'?style({pressed:false}):style)),
  'data-label':accessibilityLabel,'data-lines':numberOfLines,'data-fit':resizeMode,
 },children);
-const rn={Platform:{OS:'web',select:values=>values.web},StyleSheet:{create:x=>x},Easing:{out:x=>x,cubic:x=>x},Animated:{Value:class {constructor(value){this.value=value;}interpolate(){return this.value;}},View:primitive('View')},
+const rn={PanResponder:{create:handlers=>({panHandlers:handlers})},Platform:{OS:'web',select:values=>values.web},StyleSheet:{create:x=>x,flatten:value=>Array.isArray(value)?Object.assign({},...value.filter(Boolean).map(rn.StyleSheet.flatten)):value??{}},Easing:{out:x=>x,cubic:x=>x},Animated:{Value:class {constructor(value){this.value=value;}interpolate(){return this.value;}},View:primitive('View')},
  useWindowDimensions:()=>({width:390,height:568,fontScale}),
  AccessibilityInfo:{isReduceMotionEnabled:async()=>true},
  ...Object.fromEntries(['View','Text','Pressable','ImageBackground','Image','Modal','ScrollView','TextInput','KeyboardAvoidingView','ActivityIndicator'].map(k=>[k,primitive(k)]))};
@@ -21,10 +21,13 @@ function load(file){
  const m=new Module(filename);m.paths=Module._nodeModulePaths(path.dirname(filename));compiled.set(filename,m);
  m.require=name=>{
   if(name==='react-native')return rn;
+  if(name==='@/components/AnimatedTypography')return {AnimatedText:primitive('AnimatedText')};
   if(name==='@react-navigation/native')return {useIsFocused:()=>true};
-  if(name==='react-native-reanimated')return {__esModule:true,default:{View:primitive('View')},useSharedValue:value=>({value}),useAnimatedStyle:fn=>fn(),interpolateColor:(_,__,colors)=>colors[0]};
+  if(name==='react-native-reanimated')return {__esModule:true,default:{View:primitive('View'),ScrollView:primitive('ScrollView'),createAnimatedComponent:component=>component},useSharedValue:value=>({value}),useAnimatedStyle:fn=>fn(),useAnimatedProps:fn=>fn(),useAnimatedReaction:()=>{},interpolateColor:(_,__,colors)=>colors[0]};
+  if(name==='react-native-svg')return {__esModule:true,default:primitive('Svg'),Rect:primitive('Rect')};
+  if(name==='expo-haptics')return {impactAsync:()=>{throw Error('No real haptics in tests');}};
   if(name==='expo-linear-gradient')return {LinearGradient:primitive('Gradient')};
-  if(name==='react-native-safe-area-context')return {SafeAreaView:primitive('SafeAreaView')};
+  if(name==='react-native-safe-area-context')return {SafeAreaView:primitive('SafeAreaView'),useSafeAreaInsets:()=>({top:0,bottom:0})};
   if(name==='lucide-react-native')return new Proxy({},{get:()=>()=>null});
   if(name==='@/services/diagnostics')return {recordUIEvent:()=>{throw Error('No diagnostics in rendering');}};
   if(name==='@/services/decision-sync')return {useDecisionQueue:()=>queueState,decisionQueue:{reconcile:()=>{throw Error('No requests in rendering');}}};
@@ -47,7 +50,7 @@ test('short viewports cannot flatten or crop the discovery poster',()=>{
  for(const height of [120,204,568,844]){
   const markup=html(DiscoverCard,{item,availableHeight:height});const values=styles(markup);
   assert(values.some(s=>s.aspectRatio===2/3&&s.width==='100%'&&s.height===undefined));
-  assert(values.some(s=>s.maxWidth>=260&&s.maxWidth<=360));assert(markup.includes('data-fit="contain"'));
+  const expected=Math.max(160,Math.min(416,(height-8)*2/3));assert(values.some(s=>s.maxWidth===expected));if(height>=248)assert(expected*1.5+8<=height);assert(markup.includes('data-fit="contain"'));
   assert(!values.some(s=>s.height===204));
  }
 });
@@ -55,7 +58,7 @@ test('large text can expand the title and stays on an opaque readable surface',(
  fontScale=1.6;
  for(const image_url of ['fixture:light','fixture:dark']){
   const markup=html(DiscoverCard,{item:{...item,image_url}});
-  assert(!markup.includes('data-lines="2"'));assert(styles(markup).some(s=>s.backgroundColor==='#15191F'&&s.paddingHorizontal===16));
+  assert(!markup.includes('data-lines="2"'));assert(styles(markup).some(s=>s.backgroundColor==='#101216'&&s.paddingHorizontal===16));
  }
  fontScale=1;
 });
@@ -71,7 +74,7 @@ test('editorial fallback preserves a vertical poster instead of using landscape 
 });
 test('chat keeps asymmetric bubbles, bounded composer, and a secondary open-ended reference',()=>{
  const markup=html(DiscoveryChat,{open:true,onClose:()=>{},draft:'Bozza locale',onDraft:()=>{},onSend:()=>{},reference:item.title,referenceItem:item,discovery:{busy:false,config:{ai_ready:true},state:{conversation:[{role:'user',content:'Ciao'},{role:'assistant',content:'Ciao a te'}]}}});
- const values=styles(markup);assert(values.some(s=>s.maxWidth==='84%'&&s.paddingVertical===12&&s.alignSelf==='flex-end'));assert(values.some(s=>s.maxWidth==='84%'&&s.alignSelf==='flex-start'));assert(values.some(s=>s.minHeight===48&&s.maxHeight===112));assert(markup.includes('Puoi cambiare argomento'));
+ const values=styles(markup);assert(values.some(s=>s.maxWidth==='84%'&&s.paddingVertical===12&&s.alignSelf==='flex-end'));assert(values.some(s=>s.maxWidth==='84%'&&s.alignSelf==='flex-start'));assert(values.some(s=>s.minHeight===48&&s.maxHeight===112));assert(markup.includes('Su questo titolo'));
 });
 test('decision actions retain accessible identities without permanent text labels',()=>{
  const noop=()=>{};const markup=html(DecisionActions,{disabled:false,onDiscard:noop,onInterest:noop,onSave:noop,onWatched:noop});
@@ -99,7 +102,7 @@ test('cinematic results preserve ranked order, all existing actions, and do not 
  const noop=()=>{},a={...item,id:'A',title:'PRIMARY'},b={...item,id:'B',title:'SECOND'},c={...item,id:'C',title:'THIRD'};
  const markup=html(MatchSelection,{reveal:false,items:[a,b,c].map(item=>({item,reason:'EXISTING REASON'})),busy:false,canChoose:true,onChoose:noop,onOpen:noop,onSave:noop,onReason:noop});
  assert(markup.indexOf('PRIMARY')<markup.indexOf('SECOND'));assert(markup.indexOf('SECOND')<markup.indexOf('THIRD'));
- assert(!markup.includes('Scelta confermata'));assert.equal((markup.match(/>Scelgo questo titolo</g)||[]).length,3);assert(markup.includes('Salva nel Vault'));
+ assert(!markup.includes('Scelta confermata'));assert.equal((markup.match(/>Scelgo questo titolo</g)||[]).length,1);assert(markup.includes('Salva nel Vault'));assert.equal((markup.match(/>Scegli</g)||[]).length,2);assert(!markup.includes('Alternativa 1'));assert(!markup.includes('Alternativa 2'));
 });
 test('missing discovery artwork and absent metadata have truthful final fallbacks',()=>{
  const markup=html(DiscoverCard,{item:{...item,image_url:undefined,release_year:undefined,genres:[]}});
@@ -120,10 +123,10 @@ test('the four discovery controls dispatch four distinct existing actions',()=>{
 const {DiscoverDetails}=load('components/DiscoverCard.tsx');
 const {PremiumMatchReveal}=load('components/PremiumMatchReveal.tsx');
 test('premium result is a modal scene with the actual winner, visible 3D rotation and a separate sweep layer',()=>{
- const markup=html(PremiumMatchReveal,{item,cinema:{playing:true,reduced:false,elapsed:{value:680},settle:()=>{}}}),values=styles(markup);
+ const markup=html(PremiumMatchReveal,{item,cinema:{playing:true,reduced:false,elapsed:{value:1000},settle:()=>{}}}),values=styles(markup);
  assert(markup.includes('data-kind="Modal"'));assert(markup.includes("IT&#x27;S A MATCH"));assert(markup.includes('data-label="Poster di '+item.title+'"'));
- assert(values.some(s=>s.transform?.some(t=>t.rotateY==='68deg')));assert(markup.includes('Salta animazione e mostra le proposte'));
- assert(markup.includes('data-fit="contain"'));assert(values.some(s=>s.width>150&&s.height===s.width*1.5));
+ assert(values.some(s=>s.transform?.some(t=>typeof t.rotateY==='string'&&parseFloat(t.rotateY)>20&&parseFloat(t.rotateY)<170)));assert(markup.includes('Salta animazione e mostra le proposte'));
+ assert(markup.includes('data-fit="cover"'));assert(values.some(s=>s.width>150&&s.height===s.width*1.5));
 });
 test('premium missing artwork keeps the actual winner title and no synthetic poster',()=>{
  const markup=html(PremiumMatchReveal,{item:{...item,image_url:undefined},cinema:{playing:true,reduced:false,elapsed:{value:1500},settle:()=>{}}});
@@ -131,9 +134,22 @@ test('premium missing artwork keeps the actual winner title and no synthetic pos
 });
 test('the original discovery detail keeps its modal and close action',()=>{
  const markup=html(DiscoverDetails,{item,onClose:()=>{}});
- assert(markup.includes('data-kind="Modal"'));assert(markup.includes('data-label="Chiudi dettagli"'));assert(markup.includes('Cerca trailer su YouTube'));
+ assert(markup.includes('data-kind="Modal"'));assert(markup.includes('data-label="Chiudi dettagli"'));assert(markup.includes('Cerca un trailer su YouTube'));
 });
 test('the embedded Vault detail reuses the body and actions without nesting another modal',()=>{
  const markup=html(DiscoverDetails,{item,presentation:'embedded',onClose:()=>{}});
- assert(!markup.includes('data-kind="Modal"'));assert(!markup.includes('data-label="Chiudi dettagli"'));assert(markup.includes('Dove guardarlo'));assert(markup.includes('Cerca trailer su YouTube'));
+ assert(!markup.includes('data-kind="Modal"'));assert(!markup.includes('data-label="Chiudi dettagli"'));assert(markup.includes('Dove guardarlo'));assert(markup.includes('Cerca un trailer su YouTube'));
+});
+
+test('a missing-dimension question is visible in the existing chat without submitting or creating an answer',()=>{
+ let sent=0,drafted=0;
+ const markup=html(DiscoveryChat,{open:true,onClose:()=>{},draft:'',onDraft:()=>drafted++,onSend:()=>sent++,question:'Che genere ti va per questa ricerca?',discovery:{busy:false,config:{ai_ready:true},state:{conversation:[]}}});
+ assert(markup.includes('Che genere ti va per questa ricerca?'));assert.equal(sent,0);assert.equal(drafted,0);
+});
+
+
+test('the missing-evidence question is visible beside the cards without submitting an answer',()=>{
+ const {ChatInvitation}=load('components/DiscoverChrome.tsx');let opened=0;
+ const markup=html(ChatInvitation,{question:'Quale genere ti va per questa ricerca?',onPress:()=>opened++});
+ assert(markup.includes('Quale genere ti va per questa ricerca?'));assert(markup.includes('Parla con GAAS'));assert.equal(opened,0);
 });

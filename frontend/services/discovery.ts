@@ -1,3 +1,5 @@
+import {recordUIEvent} from './diagnostics';
+import {chatPayload,type ChatEnvelope,type ConversationMessage} from './chat-presentation';
 import type {PlatformChoice} from '@/config/platforms';
 import {AppState} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -7,9 +9,9 @@ import type { Content } from '@/types/content';
 import type {GuidedSession} from './guided';
 import {acceptFeedResponse,mergePage,sameHardCriteria} from './feed-response';
 
-export type DiscoveryIntent = { category: 'movie'|'tv'; personalization?:'usual'|'explore'; override_blocked_genres?:string[]; moods: string[]; genres: string[]; exclude_genres: string[]; platform_ids: string[]; platform_required: boolean; availability_modes: string[]; max_minutes: number|null; min_year: number|null; max_year: number|null; languages: string[]; popularity: 'any'|'less_known'|'popular'; excluded_content_ids: string[] };
-export type Preferences = { favorite_genres: string[]; blocked_genres?:string[]; avoid_genres: string[]; categories: ('movie'|'tv')[]; platform_ids: string[] };
-export type DiscoveryState = { intent: DiscoveryIntent; conversation: {role:'user'|'assistant';content:string;preference_proposal?:Preferences;proposal_status?:string}[]; version:number;feed_revision:number };
+export type DiscoveryIntent = { category: 'movie'|'tv'; personalization?:'usual'|'explore'; override_blocked_genres?:string[]; moods: string[]; genres: string[]; exclude_genres: string[]; platform_ids: string[]; platform_required: boolean; availability_modes: string[]; max_minutes: number|null; min_year: number|null; max_year: number|null; min_public_rating?:number|null; catalog_filter_overrides?:string[]; languages: string[]; popularity: 'any'|'less_known'|'popular'; excluded_content_ids: string[] };
+export type Preferences = import('./catalog-filters').CatalogFilters & { favorite_genres: string[]; blocked_genres?:string[]; avoid_genres: string[]; categories: ('movie'|'tv')[]; platform_ids: string[] };
+export type DiscoveryState = { intent: DiscoveryIntent; conversation: ConversationMessage[]; version:number;feed_revision:number };
 export type DiscoveryConfig = {ready:boolean;guided_ready:boolean;chat_operations_enabled?:boolean;ai_ready:boolean;language:string;region:string;remaining_super_likes:number;preferred_platform_ids?:string[];vocabulary:{genres:string[];genre_options?:import('./genres').GenreOption[];platforms:PlatformChoice[]}};
 type Page = {items:Content[];revision:number;next_offset:number|null;candidate_count:number;empty_reason:string|null;region:string;language:string};
 
@@ -24,9 +26,11 @@ export function discoveryError(error:any) {
 export function newRequestId() {return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return (c==='x'?n:(n&3)|8).toString(16);});}
 
 export function useDiscovery(initialCategory?:'movie'|'tv') {
-  type ChatEnvelope={request_id:string;version:number;message?:string;selected_content_id?:string;proposed_content_ids:string[]};
-  const [pendingChat,setPendingChat]=useState<ChatEnvelope>();const pendingChatRef=useRef<ChatEnvelope>();const chatFlight=useRef(false);const [chatRecoverable,setChatRecoverable]=useState(false);
+  const [localChats,setLocalChats]=useState<ChatEnvelope[]>([]);
+  function localUpdate(envelope:ChatEnvelope){if(chatCurrent())setLocalChats(current=>[...current.filter(e=>e.request_id!==envelope.request_id),{...envelope}]);}
+  const [pendingChat,setPendingChat]=useState<ChatEnvelope>();const pendingChatRef=useRef<ChatEnvelope>();const cancelledChats=useRef(new Set<string>());const chatFlight=useRef<string>();const replacementChat=useRef<string>();const [chatRecoverable,setChatRecoverable]=useState(false);
   const chatOwner=authSession.getState().profile?.id;
+  const [chatRestoring,setChatRestoring]=useState(true);const localOwner=useRef(chatOwner);
   const chatKey=(id:string)=>'gaas_chat_request_v1:'+chatOwner+':'+id;
   const chatCurrent=()=>alive.current&&authSession.getState().profile?.id===chatOwner;
   const [initialSession,setInitialSession]=useState<GuidedSession>();
@@ -35,10 +39,14 @@ export function useDiscovery(initialCategory?:'movie'|'tv') {
   const [notice,setNotice]=useState('');
   const [proposal,setProposal]=useState<Preferences>();const latest=useRef<DiscoveryState>();const generation=useRef(0);const alive=useRef(true);const locked=useRef(false);const pageLocked=useRef(false);
   const initialApplied=useRef(false);
-  useEffect(()=>{let active=true;if(!config?.chat_operations_enabled||!chatOwner)return;
-    void AsyncStorage.getAllKeys().then(async keys=>{for(const key of keys.filter(k=>k.startsWith('gaas_chat_request_v1:'+chatOwner+':'))){const value=await AsyncStorage.getItem(key);if(!active||!chatCurrent())return;if(value){const saved=JSON.parse(value) as ChatEnvelope;if(typeof saved.request_id==='string'&&typeof saved.message==='string'&&Number.isInteger(saved.version)){pendingChatRef.current=saved;setPendingChat(saved);return;}}}}).catch(()=>{if(active&&chatCurrent())setError('Non riesco a recuperare la richiesta in attesa. La bozza è conservata.');});
+  useEffect(()=>{let active=true;localOwner.current=chatOwner;replacementChat.current=undefined;setChatRestoring(true);setLocalChats([]);setPendingChat(undefined);pendingChatRef.current=undefined;
+    if(!chatOwner){setChatRestoring(false);return;}
+    void(async()=>{try{const keys=await AsyncStorage.getAllKeys();for(const key of keys.filter(k=>k.startsWith('gaas_chat_request_v1:'+chatOwner+':'))){const value=await AsyncStorage.getItem(key);if(!active||!chatCurrent())return;if(!value)continue;const saved=JSON.parse(value) as ChatEnvelope;
+      if(typeof saved.request_id!=='string'||typeof saved.message!=='string'||!Number.isInteger(saved.version))continue;
+      const recovered:ChatEnvelope={...saved,_local_status:saved._local_status==='failed'?'failed':'uncertain'};localUpdate(recovered);if(recovered._local_status!=='failed'&&!pendingChatRef.current){pendingChatRef.current=recovered;setPendingChat(recovered);}
+    }}catch{if(active&&chatCurrent())setError('Non riesco a recuperare la richiesta in attesa. La bozza è conservata.');}finally{if(active&&chatCurrent())setChatRestoring(false);}})();
     return()=>{active=false;};
-  },[config?.chat_operations_enabled,chatOwner]);
+  },[chatOwner]);
   function publish(next:DiscoveryState) {latest.current=next;setState(next);setProposal([...next.conversation].reverse().find(entry=>entry.preference_proposal&&!entry.proposal_status)?.preference_proposal);}
   async function first(next:DiscoveryState,scope:number) {
     return await acceptFeedResponse(api.get<Page>('/discovery/feed',{params:{revision:next.feed_revision,offset:0}}).then(response=>response.data),scope,
@@ -66,7 +74,7 @@ export function useDiscovery(initialCategory?:'movie'|'tv') {
       const result=await action(current);if(!alive.current||generation.current!==scope)return false;
       const responseMs=performance.now()-started;
       publish(result.state);
-      if(result.state.feed_revision!==current.feed_revision) {setLoading(true);if(!sameHardCriteria(result.state.intent,current.intent)||result.operation==='preferences_saved')setItems([]);if(!await first(result.state,scope))return false;setNotice('Proposte aggiornate con i criteri confermati.');}
+      if(result.state.feed_revision!==current.feed_revision) {setLoading(true);if(!sameHardCriteria(result.state.intent,current.intent)||['preferences_saved','update_intent','more'].includes(result.operation??''))setItems([]);if(!await first(result.state,scope))return false;setNotice('Ricerca aggiornata');}
       if(result.operation)requestAnimationFrame(()=>console.info('GAAS_CHAT '+JSON.stringify({operation:result.operation,response_ms:Math.round(responseMs),total_ms:Math.round(performance.now()-started)})));
       return true;
     } catch(failure:any) {
@@ -76,7 +84,7 @@ export function useDiscovery(initialCategory?:'movie'|'tv') {
           if(typeof activeId==='string'&&/^[a-f0-9-]{36}$/i.test(activeId)&&local&&local.request_id!==activeId){
             // This local attempt was definitively refused before the model.
             // Preserve its draft; track the other owned operation without inventing its payload.
-            await AsyncStorage.removeItem(chatKey(local.request_id));
+            const refused={...local,_local_status:'failed' as const,_local_error:'Un’altra risposta è in corso. Questo testo non è stato inviato.'};await AsyncStorage.setItem(chatKey(local.request_id),JSON.stringify(refused));localUpdate(refused);
             if(chatCurrent()){const active={request_id:activeId,version:current.version,proposed_content_ids:[]};pendingChatRef.current=active;setPendingChat(active);}
           }
         }
@@ -89,47 +97,83 @@ export function useDiscovery(initialCategory?:'movie'|'tv') {
         }else setError(discoveryError(failure));
       }return false;
     }
-    finally {locked.current=false;if(alive.current&&generation.current===scope){setLoading(false);setBusy(false);}}
+    finally {if(generation.current===scope){locked.current=false;if(alive.current){setLoading(false);setBusy(false);}}}
   }
   useEffect(()=>{const listener=AppState.addEventListener('change',status=>{if(status==='active'&&alive.current&&!locked.current)void reload();});return()=>listener.remove();},[]);
   const updateIntent=(intent:DiscoveryIntent)=>mutate(async current=>({state:(await api.put<DiscoveryState>('/discovery/intent',{version:current.version,intent})).data}));
   const otherSuggestions=()=>mutate(async current=>({state:(await api.put<DiscoveryState>('/discovery/intent',{version:current.version,intent:current.intent,refresh:true})).data}));
   const reset=()=>mutate(async current=>({state:(await api.post<DiscoveryState>('/discovery/reset',{version:current.version,intent:current.intent})).data}));
   // Backend model timeout is 25s; allow time for authenticated DB reads and commit.
-  async function clearPendingChat(envelope:ChatEnvelope){await AsyncStorage.removeItem(chatKey(envelope.request_id));if(chatCurrent()&&pendingChatRef.current?.request_id===envelope.request_id){pendingChatRef.current=undefined;setPendingChat(undefined);setChatRecoverable(false);}}
+  async function clearPendingChat(envelope:ChatEnvelope){await AsyncStorage.removeItem(chatKey(envelope.request_id));if(envelope._replaces_request_id)await AsyncStorage.removeItem(chatKey(envelope._replaces_request_id));if(chatCurrent())setLocalChats(current=>current.filter(e=>e.request_id!==envelope.request_id&&e.request_id!==envelope._replaces_request_id));if(chatCurrent()&&pendingChatRef.current?.request_id===envelope.request_id){pendingChatRef.current=undefined;setPendingChat(undefined);setChatRecoverable(false);}}
   async function sendChatEnvelope(envelope:ChatEnvelope){
+    let outcome:any,rejectedCode:string|undefined;
     const result=await mutate(async()=>{
-      const response=(await api.post('/discovery/chat',envelope,{timeout:50000})).data;
+      let response:any;try{response=(await api.post('/discovery/chat',chatPayload(envelope),{timeout:50000})).data;}catch(failure:any){if(failure?.response?.status===409)rejectedCode=failure.response.data?.detail?.code;throw failure;}if(!chatCurrent())throw Error('Account changed');if(response.request_id&&response.request_id!==envelope.request_id)throw Error('Operation mismatch');outcome=response;recordUIEvent('chat_response',{operation_id:envelope.request_id,duration_ms:envelope._started_at===undefined?0:Math.max(0,performance.now()-envelope._started_at),status:200});
       // A receipt may predate later intent/profile edits. Re-read current owned
       // state instead of installing the historical snapshot from the receipt.
       if(response.operation_replayed)response.state=(await api.get('/discovery/state')).data;
       return response;
     });
-    if(result&&config?.chat_operations_enabled)await clearPendingChat(envelope);
-    return result;
+    if(result){if(outcome.feed_updated)recordUIEvent('chat_feed_ready',{operation_id:envelope.request_id,revision:outcome.state.feed_revision,duration_ms:envelope._started_at===undefined?0:Math.max(0,performance.now()-envelope._started_at)});await clearPendingChat(envelope);return {request_id:envelope.request_id,operation:outcome.operation,feed_updated:outcome.feed_updated,feed_revision:outcome.state.feed_revision,operation_replayed:outcome.operation_replayed};}
+    // Only an authenticated terminal receipt can end the wait. A 409 alone,
+    // missing receipt, timeout or running operation never authorizes a new send.
+    if(['chat_operation_closed','chat_request_reused','stale_discovery'].includes(rejectedCode??'')&&chatCurrent()&&pendingChatRef.current?.request_id===envelope.request_id)await checkChat(rejectedCode);
+    if(chatCurrent()&&!cancelledChats.current.has(envelope.request_id)&&pendingChatRef.current?.request_id===envelope.request_id){const uncertain={...envelope,_local_status:'uncertain' as const};localUpdate(uncertain);setPendingChat(uncertain);void AsyncStorage.setItem(chatKey(envelope.request_id),JSON.stringify(uncertain)).catch(()=>{});}
+    return false;
   }
-  async function chat(message:string,selected?:string,proposed:string[]=[]){
-    if(chatFlight.current||locked.current||!latest.current)return false;
+  async function chat(message:string,selected?:string,proposed:string[]=[],options:{focus?:ChatEnvelope['focus'];resolve_focus_request_id?:string;onLocal?:(request_id:string)=>void}={}){
+    if(chatRestoring||chatFlight.current||locked.current||!latest.current||!chatCurrent())return false;
     if(pendingChatRef.current){setError('Verifica la risposta precedente prima di inviare un altro messaggio.');return false;}
-    chatFlight.current=true;
-    const envelope={request_id:newRequestId(),version:latest.current.version,message,selected_content_id:selected,proposed_content_ids:proposed.slice(0,5)};
+    const envelope:ChatEnvelope={request_id:newRequestId(),version:latest.current.version,message,selected_content_id:selected,proposed_content_ids:proposed.slice(0,5),focus:options.focus,resolve_focus_request_id:options.resolve_focus_request_id,_local_status:'saving',_started_at:performance.now(),...(replacementChat.current?{_replaces_request_id:replacementChat.current}:{})};
+    chatFlight.current=envelope.request_id;pendingChatRef.current=envelope;setPendingChat(envelope);localUpdate(envelope);options.onLocal?.(envelope.request_id);
+    let stored=false;
     try{
-      if(config?.chat_operations_enabled){await AsyncStorage.setItem(chatKey(envelope.request_id),JSON.stringify(envelope));if(!chatCurrent())return false;pendingChatRef.current=envelope;setPendingChat(envelope);}
+      await AsyncStorage.setItem(chatKey(envelope.request_id),JSON.stringify(envelope));stored=true;if(!chatCurrent())return false;
+      if(envelope._replaces_request_id){await AsyncStorage.removeItem(chatKey(envelope._replaces_request_id));if(!chatCurrent())return false;setLocalChats(current=>current.filter(e=>e.request_id!==envelope._replaces_request_id));replacementChat.current=undefined;}
+      if(pendingChatRef.current?.request_id!==envelope.request_id)return false;
+      const sending={...envelope,_local_status:'sending' as const};setPendingChat(sending);localUpdate(sending);
       return await sendChatEnvelope(envelope);
-    }catch{if(chatCurrent())setError('Non riesco a conservare la richiesta. Verifica la risposta prima di inviare di nuovo.');return false;}
-    finally{chatFlight.current=false;}
+    }catch{if(chatCurrent()&&!cancelledChats.current.has(envelope.request_id)){const failed:ChatEnvelope={...envelope,_local_status:stored?'uncertain':'failed',_local_error:stored?'Conferma da verificare. Il testo resta conservato.':'Non inviato: memoria non disponibile. Conserva il testo prima di chiudere.'};localUpdate(failed);if(!stored){pendingChatRef.current=undefined;setPendingChat(undefined);}setError(failed._local_error!);}return false;}
+    finally{if(chatFlight.current===envelope.request_id)chatFlight.current=undefined;cancelledChats.current.delete(envelope.request_id);}
   }
-  async function checkChat(){const envelope=pendingChatRef.current;if(!envelope||locked.current)return;
-    try{const result=(await api.get('/discovery/chat/requests/'+envelope.request_id)).data;if(!chatCurrent())return;
+  async function terminalChat(envelope:ChatEnvelope,message:string){
+    const failed={...envelope,_local_status:'failed' as const,_local_error:message};await AsyncStorage.setItem(chatKey(envelope.request_id),JSON.stringify(failed));
+    if(!chatCurrent()||pendingChatRef.current?.request_id!==envelope.request_id)return;localUpdate(failed);pendingChatRef.current=undefined;setPendingChat(undefined);setChatRecoverable(false);setError(message);
+  }
+  async function checkChat(rejection?:string){const envelope=pendingChatRef.current;if(!envelope||locked.current)return;
+    try{const result=(await api.get('/discovery/chat/requests/'+envelope.request_id)).data;if(!chatCurrent()||pendingChatRef.current?.request_id!==envelope.request_id)return;
       setChatRecoverable(result.recoverable===true);
-      if(['COMPLETED','FAILED','ABANDONED'].includes(result.status)){await clearPendingChat(envelope);await reload();if(result.status!=='COMPLETED')setError('Richiesta conclusa senza una risposta applicata. La bozza è conservata; nessun reinvio automatico.');}
-      else setError(result.recoverable?'La risposta è rimasta interrotta. Puoi chiudere questa attesa senza reinviare il messaggio.':'La risposta è ancora in verifica. Nessun messaggio è stato reinviato.');
-    }catch{if(chatCurrent())setError('Conferma non disponibile: non significa che il messaggio non sia stato elaborato. Nessun reinvio automatico.');}
+      if(['COMPLETED','FAILED','ABANDONED'].includes(result.status)){
+        const applied=result.response?.state?.conversation?.find((m:ConversationMessage)=>m.role==='user'&&m.operation_id===envelope.request_id);
+        const different=result.status==='COMPLETED'&&applied&&envelope.message&&applied.content!==envelope.message;
+        const message=different?'Identificativo già usato: recupera il testo per un nuovo invio.':'Richiesta conclusa senza una risposta applicata. Puoi recuperare e modificare il testo.';
+        if(result.status==='COMPLETED'&&!different)await clearPendingChat(envelope);else await terminalChat(envelope,message);
+        await reload();if(chatCurrent()&&(different||result.status!=='COMPLETED'))setError(message);
+      }else{if(result.status==='RUNNING'){const accepted={...envelope,_local_status:'accepted' as const};localUpdate(accepted);}setError(result.recoverable?'La risposta è rimasta interrotta. Puoi chiudere questa attesa senza reinviare il messaggio.':'La risposta è ancora in verifica. Nessun messaggio è stato reinviato.');}
+    }catch(failure:any){if(!chatCurrent())return;
+      // This specific 409 is a definitive version rejection. claim checks a
+      // pre-existing receipt BEFORE the version, so authenticated absence plus
+      // stale_discovery means this attempt never acquired/applied an operation.
+      // A standalone 404, timeout or closed/reused request does NOT imply this.
+      if(rejection==='stale_discovery'&&failure?.response?.status===404)await terminalChat(envelope,'La ricerca è cambiata. Recupera il testo e invialo come nuovo messaggio.');
+      else setError('Conferma non disponibile: non significa che il messaggio non sia stato elaborato. Nessun reinvio automatico.');
+    }
   }
-  async function retryChat(){const envelope=pendingChatRef.current;if(!envelope?.message||chatFlight.current||locked.current)return;chatFlight.current=true;try{return await sendChatEnvelope(envelope);}finally{chatFlight.current=false;}}
+  function recoverChat(envelope:ChatEnvelope){if(envelope._local_status!=='failed'||!chatCurrent()||pendingChatRef.current)return;replacementChat.current=envelope.request_id;return envelope.message;}
+  const checkedRestored=useRef(new Set<string>());
+  useEffect(()=>{checkedRestored.current.clear();},[chatOwner]);
+  useEffect(()=>{if(!pendingChat||chatRestoring||busy||loading||chatFlight.current||!config?.ready||checkedRestored.current.has(pendingChat.request_id))return;if(checkedRestored.current.size>=32)checkedRestored.current.delete(checkedRestored.current.values().next().value!);checkedRestored.current.add(pendingChat.request_id);void checkChat();},[pendingChat?.request_id,chatRestoring,busy,loading,config?.ready]);
+  async function retryChat(){const envelope=pendingChatRef.current;if(!envelope?.message||chatFlight.current||locked.current)return;chatFlight.current=envelope.request_id;try{return await sendChatEnvelope(envelope);}finally{if(chatFlight.current===envelope.request_id)chatFlight.current=undefined;}}
   async function releaseChat(){const envelope=pendingChatRef.current;if(!envelope||!chatRecoverable||locked.current)return;
-    try{await api.post('/discovery/chat/requests/'+envelope.request_id+'/release');if(chatCurrent()){await clearPendingChat(envelope);await reload();setError('Attesa chiusa. Il precedente messaggio non verrà reinviato automaticamente.');}}
+    try{await api.post('/discovery/chat/requests/'+envelope.request_id+'/release');if(chatCurrent()){const closed={...envelope,_local_status:'failed' as const,_local_error:'Attesa chiusa. Puoi recuperare il testo.'};await AsyncStorage.setItem(chatKey(envelope.request_id),JSON.stringify(closed));localUpdate(closed);pendingChatRef.current=undefined;setPendingChat(undefined);setChatRecoverable(false);await reload();setError('Attesa chiusa. Il precedente messaggio non verrà reinviato automaticamente.');}}
     catch{if(chatCurrent())setError('Chiusura non confermata. Verifica di nuovo la risposta prima di proseguire.');}
+  }
+  async function cancelChat(){const envelope=pendingChatRef.current;if(!envelope)return true;cancelledChats.current.add(envelope.request_id);const scope=++generation.current;
+    try{const result=(await api.post('/discovery/chat/requests/'+envelope.request_id+'/cancel',chatPayload(envelope))).data;if(!chatCurrent()||scope!==generation.current)return false;
+      if(!['COMPLETED','FAILED','ABANDONED'].includes(result.status)||(result.request_id&&result.request_id!==envelope.request_id))throw Error('Cancellation unconfirmed');
+      if(result.status==='COMPLETED')await clearPendingChat(envelope);else {const closed={...envelope,_local_status:'failed' as const,_local_error:'Richiesta interrotta per cambio contesto.'};await AsyncStorage.setItem(chatKey(envelope.request_id),JSON.stringify(closed));localUpdate(closed);pendingChatRef.current=undefined;setPendingChat(undefined);}
+      chatFlight.current=undefined;locked.current=false;setBusy(false);await reload();return true;
+    }catch{if(chatCurrent()){locked.current=false;setBusy(false);setError('Cambio contesto non confermato. Verifica la risposta prima di proseguire.');}return false;}
   }
   async function more() {
     if(pageLocked.current||locked.current||!page||page.next_offset===null||!latest.current)return;
@@ -141,5 +185,5 @@ export function useDiscovery(initialCategory?:'movie'|'tv') {
   }
   async function acceptPreference() {if(!proposal)return false;const result=await mutate(async()=> ({...(await api.put('/discovery/preferences',proposal,{headers:{'X-Discovery-Version':latest.current?.version}})).data,operation:'preferences_saved'}));if(result)setProposal(undefined);return result;}
   const updateSuperQuota=(value:number)=>setConfig(current=>current?{...current,remaining_super_likes:value}:current);
-  return {config,state,items,page,initialSession,pendingChat,chatRecoverable,checkChat,retryChat,releaseChat,booted,ready:!!config?.ready,loading,busy,error,notice,proposal,reload,updateIntent,reset,otherSuggestions,chat,more,acceptPreference,updateSuperQuota};
+  return {config,state,items,page,currentRevision:()=>latest.current?.feed_revision,initialSession,localChats:localOwner.current===chatOwner?localChats:[],chatRestoring,cancelChat,pendingChat:localOwner.current===chatOwner?pendingChat:undefined,chatRecoverable,checkChat,retryChat,recoverChat,releaseChat,booted,ready:!!config?.ready,loading,busy,error,notice,proposal,reload,updateIntent,reset,otherSuggestions,chat,more,acceptPreference,updateSuperQuota};
 }

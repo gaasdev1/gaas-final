@@ -1,25 +1,33 @@
+import {useSearchJourney} from '@/services/use-search-journey';
+import {confirmedRating} from '@/services/confirmed-rating';
+import {posterSource,primePosters,matchPosterSource} from '@/services/poster-source';
+import {shouldReturnToCards,selectedChatReference,readinessChatFocus,mayEnterDirection,type DirectionCue,type ChatFocus} from '@/services/chat-presentation';
+import {visual as brand} from '@/config/visual';
+import {Text,TextInput} from '@/components/Typography';
 import {useCinematicMotion,measureMotionRect} from '@/components/CinematicMotion';
-import {mayCelebrateSave,observeDeparture} from '@/services/cinematic-motion';
+import {observeDeparture} from '@/services/cinematic-motion';
 import {matchExplanation} from '@/services/match-explanation';
 import {resultAvailable} from '@/services/guided-state';
-import {canPresentMatch,matchRevealKey,prepareMatchPresentation,completeMatchPresentation} from '@/services/match-presentation';
+import {FeedConfirmation,isTransientFeedNotice,useTransientFeedNotice} from '@/components/FeedConfirmation';
+import {primeMatchPoster} from '@/services/match-poster';
+import {canPresentMatch,matchRevealKey,prepareMatchPresentation,completeMatchPresentation,matchWasDismissed,dismissMatch} from '@/services/match-presentation';
 import {useIsFocused} from '@react-navigation/native';
 import {DiscoverHeader,ChatInvitation} from '@/components/DiscoverChrome';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {DecisionActions} from '@/components/DecisionActions';
 import {MatchSelection} from '@/components/MatchSelection';
 import {uiStyles as mobile} from '@/components/MobileUI';
-import {recordUIEvent,entryControlsReady} from '@/services/diagnostics';
+import {recordUIEvent,entryControlsReady,matchTiming,clarificationTiming} from '@/services/diagnostics';
 import {theme as ui} from '@/config/theme';
 import {DiscoveryChat} from '@/components/DiscoveryChat';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Heart, MessageCircle, RotateCcw, Sparkles, X,User, Bookmark, Eye, HelpCircle, ChevronDown } from 'lucide-react-native';
+import {ThumbsUp,ThumbsDown, Heart, MessageCircle, RotateCcw, Sparkles, X,User, Bookmark, Eye, HelpCircle, ChevronDown } from 'lucide-react-native';
 import {SwipeDeck,type SwipeDeckHandle} from '@/components/SwipeDeck';
 import {motion} from '@/config/motion';
-import { ActivityIndicator, AccessibilityInfo, Animated, Easing, PanResponder, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Keyboard, AccessibilityInfo, Animated, Easing, PanResponder, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import {useGuided} from '@/services/guided';
 import {decisionQueue,useDecisionQueue} from '@/services/decision-sync';
 import {DecisionQueueNotice} from '@/components/DecisionQueueNotice';
@@ -220,7 +228,7 @@ function FeedContent() {
   const screenFocused=useIsFocused();
   const {width:windowWidth,fontScale}=useWindowDimensions();
   const [cardViewportHeight,setCardViewportHeight]=useState<number>();
-  const [discoverHeaderHeight,setDiscoverHeaderHeight]=useState(0);
+
   const client = useQueryClient();
   const params = useLocalSearchParams<{ category?: string }>();
   const mirroredCategory=useRef(normalizeCategory(params.category));
@@ -258,9 +266,8 @@ function FeedContent() {
   const [activeIntent, setActiveIntent] = useState<IntentSession>();
   const [matchState, setMatchState] = useState<MatchState>();
   const [heldAnalysis, setHeldAnalysis] = useState<Content>();
-  const [selectedChatCard,setSelectedChatCard]=useState<Content>();
   const [ratingCard,setRatingCard]=useState<Content>();const [axisBusy,setAxisBusy]=useState(false);const axisLock=useRef(false);const [localNotice,setLocalNotice]=useState('');const [reasonCard,setReasonCard]=useState('');
-  useEffect(()=>{if(localNotice!=='Salvato nel Vault')return;const timer=setTimeout(()=>setLocalNotice(''),3000);return()=>clearTimeout(timer);},[localNotice]);
+  useTransientFeedNotice(localNotice,setLocalNotice);
   const [premiumPrompt, setPremiumPrompt] = useState(false);
   const [resultTransition, setResultTransition] = useState(false);
   const [saveAttempt, setSaveAttempt] = useState<SaveAttempt>();
@@ -281,6 +288,7 @@ function FeedContent() {
   const cardOpacity = useRef(new Animated.Value(1)).current;
   const cardScale = useRef(new Animated.Value(1)).current;
   const cardLift = useRef(new Animated.Value(0)).current;
+  const directionOpacity=useRef(new Animated.Value(1)).current,directionScale=useRef(new Animated.Value(1)).current,directionLift=useRef(new Animated.Value(0)).current;
   const resultOpacity = useRef(new Animated.Value(0)).current;
   const resultScale = useRef(new Animated.Value(0.96)).current;
   const actionLocked = useRef(false);
@@ -366,20 +374,32 @@ function FeedContent() {
   // Keep the attempted card visible until the explicit swipe is confirmed.
   const item = currentAttempt?.item ?? rankedPool.find((entry) => !decidedIds.has(entry.id));
   visibleMotionCard.current=showResults?undefined:item?.id;
-  const chatContext=selectedChatCard??(showResults?undefined:item);
+  const [chatFocus,setChatFocus]=useState<{mode:ChatFocus;reference?:Content}>({mode:'independent'});
+  const chatEpoch=useRef(0),chatOpen=useRef(aiOpen),chatSubmitting=useRef(false),submissionEpoch=useRef(0),draftLive=useRef(aiDraft);chatOpen.current=aiOpen;draftLive.current=aiDraft;
+  useEffect(()=>{chatEpoch.current++;if(aiOpen)setChatFocus({mode:'independent'});},[aiOpen]);
+  const chatContext=chatFocus.reference;
+  const [directionRevealRevision,setDirectionRevealRevision]=useState<DirectionCue>();
+  const directionPlayed=useRef<DirectionCue>();
+  useEffect(()=>{setDirectionRevealRevision(undefined);},[auth.profile?.id]);
+  function closeChat(){chatEpoch.current++;Keyboard.dismiss();setAiOpen(false);}
+  async function changeChatFocus(mode:ChatFocus){chatEpoch.current++;if(!await discovery.cancelChat())return;submissionEpoch.current++;chatSubmitting.current=false;setAiLoading(false);setChatFocus(current=>({mode,reference:mode==='independent'?undefined:current.reference}));}
+
   const uncertainDecision = !!item && !savePending && unresolvedDecisions.current.has(item.id);
   const actionsDisabled = !optimistic || axisBusy || (optimistic ? queue.loading||!!queue.error||!guided.session||guided.busy||!['ACTIVE','READY'].includes(guided.session.status)||queue.records.length>=24||queue.account!==auth.profile?.id||resultTransition||discovery.busy : savePending || uncertainDecision || resultTransition);
   const cardIsLoading = (discovery.ready?(discovery.loading&&pool.length===0):(!discovery.booted||isLoading)) && !currentAttempt;
   const saveMessage = currentAttempt?.message ?? (savePending
     ? 'Una scelta precedente è ancora in salvataggio…'
     : uncertainDecision ? decisionSaveFailure(undefined, true).message : undefined);
-  const topMatches = optimistic ? (guided.session?.final_items??[]).map(content=>({item:content,score:0,confidence:0,rankType:'session',reason:guided.session?.chosen_content_id===content.id?'Titolo scelto e confermato in questa sessione.':matchExplanation(content,guided.session?.feed_revision===discovery.state?.feed_revision?discovery.state?.intent:undefined)})) : backendTop3.map((entry) => ({
+  const topMatches = optimistic ? (guided.session?.final_items??[]).map(content=>({item:content,score:0,confidence:0,rankType:'session',reason:!content.affinity?.compatibility&&guided.session?.chosen_content_id===content.id?'Titolo scelto e confermato in questa sessione.':matchExplanation(content,guided.session?.feed_revision===discovery.state?.feed_revision?discovery.state?.intent:undefined)})) : backendTop3.map((entry) => ({
     item: entry.content,
     score: Math.round(entry.score),
     reason: entry.reason,
     rankType: entry.rank_type,
     confidence: Math.round(entry.confidence_score ?? entry.content.confidence_score ?? 0)
   }));
+
+  const matchArtworkKey=topMatches.slice(0,3).map(x=>x.item.image_url??'').join('|');
+  useEffect(()=>{if(resultAvailable(guided.session,discovery.state?.feed_revision))topMatches.slice(0,3).forEach(x=>void primeMatchPoster(matchPosterSource(x.item.image_url)));},[guided.session?.status,discovery.state?.feed_revision,matchArtworkKey]);
 
   useEffect(()=>{const visible=showResults?topMatches[0]?.item:!actionsDisabled?item:undefined;
     if(visible&&!cardIsLoading)entryControlsReady(visible.id);
@@ -390,10 +410,10 @@ function FeedContent() {
     cardOpacity.setValue(1);
     cardScale.setValue(1);
     cardLift.setValue(0);
-    const next = rankedPool.find((entry) => entry.id !== item?.id && !decidedIds.has(entry.id));
-    const image = next?.image_url || next?.banner_url;
-    if (image) Image.prefetch(image);
   }, [item?.id, rankedPool, decidedIds, cardOpacity, cardScale, cardLift]);
+  const nextPoster=rankedPool.find(entry=>entry.id!==item?.id&&!decidedIds.has(entry.id));
+  const nextPosterUrl=nextPoster?.image_url||nextPoster?.banner_url;
+  useEffect(()=>{if(nextPosterUrl)void Image.prefetch(nextPosterUrl).catch(()=>{});},[nextPosterUrl]);
 
   useEffect(()=>{
     if(item&&!measuredFirst.current){measuredFirst.current=true;requestAnimationFrame(()=>console.info('GAAS_UI first_card_ms',Math.round(performance.now()-startupTime.current)));}
@@ -432,7 +452,7 @@ function FeedContent() {
   useEffect(()=>{
     if(!discovery.state)return;
     invalidateSaveScope();mirroredCategory.current=discovery.state.intent.category;setCategory(discovery.state.intent.category);router.setParams({category:discovery.state.intent.category});
-    setBrowsed([]);setDecisions([]);optimisticSeen.current.clear();setSelectedChatCard(undefined);setShowResults(false);
+    setBrowsed([]);setDecisions([]);optimisticSeen.current.clear();setShowResults(false);
   },[discovery.state?.feed_revision]);
   useEffect(()=>{if(discovery.ready&&pool.filter(entry=>!decidedIds.has(entry.id)).length<=5&&discovery.page?.next_offset!==null)void discovery.more();},[pool.length,decidedIds.size,discovery.page?.next_offset]);
 
@@ -451,13 +471,28 @@ function FeedContent() {
     client.invalidateQueries({ queryKey: ['decision-feed'] });
   }
 
-  async function sendAiMessage(text = aiDraft) {
-    const message = text.trim();
-    if (!message || aiLoading) return;
-    if(!discovery.ready)return;
-    setAiLoading(true);
-    try{const ok=await discovery.chat(message,chatContext?.id,showResults?topMatches.slice(0,3).map(entry=>entry.item.id):pool.filter(entry=>!decidedIds.has(entry.id)).slice(0,5).map(entry=>entry.id));if(ok)changeDraft('');}
-    finally{setAiLoading(false);}
+  useEffect(()=>{
+    if(!mayEnterDirection(directionRevealRevision,directionPlayed.current,{owner:auth.profile?.id,revision:discovery.state?.feed_revision,cardId:item?.id,focused:screenFocused,chatOpen:aiOpen})||!item)return;
+    directionPlayed.current=directionRevealRevision;
+    if(reduceMotion){setDirectionRevealRevision(undefined);return;}
+    primePosters([posterSource(item.image_url,416)]);
+    directionOpacity.setValue(.35);directionScale.setValue(.965);directionLift.setValue(18);
+    const transition=Animated.parallel([
+      Animated.timing(directionOpacity,{toValue:1,duration:360,easing:Easing.out(Easing.cubic),useNativeDriver:true}),
+      Animated.timing(directionScale,{toValue:1,duration:360,easing:Easing.out(Easing.cubic),useNativeDriver:true}),
+      Animated.timing(directionLift,{toValue:0,duration:360,easing:Easing.out(Easing.cubic),useNativeDriver:true})
+    ]);transition.start(({finished})=>{if(finished)setDirectionRevealRevision(undefined);});
+    return()=>{transition.stop();directionOpacity.setValue(1);directionScale.setValue(1);directionLift.setValue(0);};
+  },[directionRevealRevision,aiOpen,item?.id,discovery.state?.feed_revision,reduceMotion,screenFocused,auth.profile?.id]);
+
+  async function sendAiMessage(text = aiDraft,mode:ChatFocus=chatFocus.mode,resolve?:string) {
+    const message=text.trim();if(!message||chatSubmitting.current||aiLoading||!discovery.ready)return;
+      const effectiveMode:ChatFocus=readinessChatFocus(mode,message,!!clarification?.question,!!resolve);
+    const scope=chatEpoch.current,owner=auth.profile?.id,submission=++submissionEpoch.current;chatSubmitting.current=true;setAiLoading(true);
+    try{journey.interaction();const outcome=await discovery.chat(message,selectedChatReference(effectiveMode,chatContext?.id),[],{focus:effectiveMode,resolve_focus_request_id:resolve,onLocal:(request_id)=>{if(clarification?.question&&discovery.state)clarificationTiming.message(request_id,discovery.state.feed_revision);if(effectiveMode==='independent')setChatFocus({mode:'independent'});else if(resolve)setChatFocus(current=>({...current,mode:effectiveMode}));if(draftLive.current.trim()===message)changeDraft('');}});
+      if(outcome&&outcome.feed_updated&&!outcome.operation_replayed)clarificationTiming.intent(outcome.request_id,outcome.feed_revision);
+      if(outcome&&owner&&shouldReturnToCards(outcome,{current:chatOpen.current&&chatEpoch.current===scope&&authSession.getState().profile?.id===owner&&!draftLive.current.trim(),revision:discovery.currentRevision()})){Keyboard.dismiss();setLocalNotice('Ricerca aggiornata');setDirectionRevealRevision({owner,revision:outcome.feed_revision});setAiOpen(false);}
+    }finally{if(submissionEpoch.current===submission){chatSubmitting.current=false;setAiLoading(false);}}
   }
 
   function startIntentSession() {
@@ -568,30 +603,53 @@ function FeedContent() {
     if(axisLock.current)return;axisLock.current=true;setAxisBusy(true);
     const scope=saveScope.current,owner=auth.profile?.id;
     const applicable=()=>mounted.current&&focused.current&&scope===saveScope.current&&authSession.getState().profile?.id===owner;
-    // Presentation-only read in parallel: never delay the existing write or retry it.
-    // The POST contract reports ok for both an insertion and an existing save.
+    // Measure in parallel with the write; the response identifies a new save.
     const origin=card.id===item?.id&&!showResults?measureMotionRect(posterOrigin):Promise.resolve(undefined);
-    const before=api.get<Content[]>('/favorites').then(r=>r.data).catch(()=>undefined);
     try{
       const r=await api.post('/favorites/'+card.id);if(r.data.ok!==true)throw Error();
-      if(applicable()){setSavedCard(card.id);setLocalNotice('Salvato nel Vault');
-        void Promise.all([before,origin]).then(([snapshot,rect])=>{if(applicable()&&visibleMotionCard.current===card.id&&mayCelebrateSave(snapshot,card.id,r.data.ok))void measureMotionRect(posterOrigin).then(current=>{if(applicable()&&visibleMotionCard.current===card.id&&current&&rect&&Math.abs(current.y-rect.y)<4)cinemaRef.current?.collect(card.image_url,current);});}).catch(()=>{});
+      if(applicable()){setSavedCard(card.id);setLocalNotice('Salvato nel Vault');if(r.data.created===true)void guided.reload();
+        if(r.data.created===true)void origin.then(rect=>{if(applicable()&&visibleMotionCard.current===card.id&&rect)cinemaRef.current?.collect(posterSource(card.image_url,416),rect);}).catch(()=>{});
       }
     }catch{if(applicable())setLocalNotice('Conferma non ricevuta: controlla il Vault prima di riprovare.');}
     finally{axisLock.current=false;if(mounted.current)setAxisBusy(false);}
   }
-  async function markSeen(card:Content){if(axisLock.current)return;axisLock.current=true;setAxisBusy(true);try{const r=await api.post('/swipes/consumption',{content_id:card.id,consumed:true,request_id:newRequestId()});if(r.data.consumption_saved!==true)throw Error();setRatingCard(undefined);setLocalNotice('Segnato come già visto. Nessun giudizio e nessun salvataggio automatico.');await discovery.reload();await guided.reload();}catch{setLocalNotice('Conferma non ricevuta: rileggi lo stato prima di riprovare.');}finally{axisLock.current=false;setAxisBusy(false);}}
-  async function rateCard(card:Content,kind:'watched_liked'|'watched_disliked'){if(axisLock.current)return;axisLock.current=true;setAxisBusy(true);try{const r=await api.post('/swipes',{content_id:card.id,swipe_type:'right',decision_kind:kind,expected_version:card.decision_version??0,request_id:newRequestId()});if(r.data.interaction_saved!==true)throw Error();setRatingCard(undefined);setLocalNotice('Giudizio confermato; il titolo risulta già visto.');await discovery.reload();}catch{setLocalNotice('Conferma non ricevuta: rileggi il profilo prima di riprovare il giudizio.');}finally{axisLock.current=false;setAxisBusy(false);}}
+  async function markSeen(card:Content){
+   if(axisLock.current)return;axisLock.current=true;setAxisBusy(true);
+   const scope=saveScope.current,owner=auth.profile?.id,origin=measureMotionRect(posterOrigin);
+   const applicable=()=>mounted.current&&focused.current&&scope===saveScope.current&&authSession.getState().profile?.id===owner;
+   try{const r=await api.post('/swipes/consumption',{content_id:card.id,consumed:true,request_id:newRequestId()});if(r.data.consumption_saved!==true)throw Error();
+    if(!applicable())return;setRatingCard(undefined);setLocalNotice('Segnato come già visto. Nessun giudizio e nessun salvataggio automatico.');
+    if(!r.data.duplicate)void origin.then(rect=>{if(applicable())cinemaRef.current?.collect(posterSource(card.image_url,416),rect,'watched_unrated');});
+    void discovery.reload().catch(()=>{});void guided.reload().catch(()=>{});
+    void client.invalidateQueries({queryKey:['favorites']});void client.invalidateQueries({queryKey:['profile-summary']});
+   }catch{if(applicable())setLocalNotice('Conferma non ricevuta: rileggi lo stato prima di riprovare.');}
+   finally{axisLock.current=false;if(mounted.current)setAxisBusy(false);}
+  }
+  async function rateCard(card:Content,kind:'watched_liked'|'watched_disliked'){
+   if(axisLock.current)return;axisLock.current=true;setAxisBusy(true);
+   const scope=saveScope.current,owner=auth.profile?.id,origin=measureMotionRect(posterOrigin);
+   const applicable=()=>mounted.current&&focused.current&&saveScope.current===scope&&authSession.getState().profile?.id===owner;
+   try{
+    const result=await confirmedRating(()=>api.post('/swipes',{content_id:card.id,swipe_type:'right',decision_kind:kind,expected_version:card.decision_version??0,request_id:newRequestId()}));
+    if(!applicable())return;
+    setRatingCard(undefined);setLocalNotice('Giudizio aggiornato.');
+    if(!result.duplicate)void origin.then(rect=>{if(applicable())cinemaRef.current?.collect(posterSource(card.image_url,416),rect,kind);});
+    // Failed follow-up reads cannot turn a confirmed judgment into an uncertain write.
+    void discovery.reload().catch(()=>{});void guided.reload().catch(()=>{});
+    void client.invalidateQueries({queryKey:['favorites']});void client.invalidateQueries({queryKey:['for-you']});void client.invalidateQueries({queryKey:['profile-summary']});
+   }catch{if(applicable())setLocalNotice('Conferma non ricevuta: rileggi il profilo prima di riprovare il giudizio.');}
+   finally{axisLock.current=false;if(mounted.current)setAxisBusy(false);}
+  }
   async function swipe(type: GestureChoice) {
     const current = item;
     if(optimistic){
       if(!current||actionsDisabled||!guided.session||!focused.current||optimisticSeen.current.has(current.id))return;
       if(type==='superlike'&&(discovery.config?.remaining_super_likes??0)<=queue.records.filter(r=>r.swipe_type==='superlike').length){setPremiumPrompt(true);return;}
-      const scope=saveScope.current;const started=performance.now();optimisticSeen.current.add(current.id);
-      const accepted=await decisionQueue.enqueue({request_id:newRequestId(),content_id:current.id,session_id:guided.session.id,swipe_type:type,expected_version:current.decision_version??0,expected_catalog_updated_at:current.catalog_updated_at,title:current.title},guided.session.decision_count);
+      const scope=saveScope.current;const started=performance.now(),request_id=newRequestId();journey.interaction();recordUIEvent('gesture_accepted',{request_id,revision:discovery.state?.feed_revision});optimisticSeen.current.add(current.id);
+      const accepted=await decisionQueue.enqueue({request_id,content_id:current.id,session_id:guided.session.id,swipe_type:type,expected_version:current.decision_version??0,expected_catalog_updated_at:current.catalog_updated_at,title:current.title},guided.session.decision_count);
       if(!accepted){optimisticSeen.current.delete(current.id);return;}
       if(Platform.OS!=='web')void Haptics.selectionAsync().catch(()=>{});
-      if(mounted.current&&focused.current&&scope===saveScope.current){deck.current?.confirm(current,type);recordUIEvent('decision_pending',{local_queue:queue.records.length+1});setDecisions(previous=>[...previous,{item:current,choice:type}]);requestAnimationFrame(()=>console.info('GAAS_UI decision_feedback_ms',Math.round(performance.now()-started)));}
+      if(mounted.current&&focused.current&&scope===saveScope.current){deck.current?.confirm(current,type);recordUIEvent('decision_pending',{local_queue:queue.records.length+1});setDecisions(previous=>[...previous,{item:current,choice:type}]);requestAnimationFrame(()=>recordUIEvent('decision_feedback',{request_id,duration_ms:performance.now()-started}));}
       return;
     }
     if (!current || !focused.current || saveInFlight.current || actionLocked.current || unresolvedDecisions.current.has(current.id)
@@ -650,24 +708,39 @@ function FeedContent() {
     void client.invalidateQueries({ queryKey: ['decision-feed', category, session?.id, activeIntent?.id] }).catch(() => {});
   }
 
-  const [matchReveal,setMatchReveal]=useState(false);
+  const [matchReveal,setMatchReveal]=useState(false);const [presentedScope,setPresentedScope]=useState('');
   const openedResult=useRef<string>(),openingResult=useRef<string>(),[revealScope,setRevealScope]=useState(''),[matchDeparture,setMatchDeparture]=useState<{item:Content;from:NonNullable<Awaited<ReturnType<typeof measureMotionRect>>>}>();
+  const upcomingPosters=rankedPool.filter(card=>card.id!==item?.id&&!decidedIds.has(card.id)).slice(0,2).map(card=>posterSource(card.image_url,416));
+  useEffect(()=>{primePosters(upcomingPosters);},[upcomingPosters.join('|')]);
   const resultScope=`${auth.profile?.id}:${guided.session?.id}:${guided.session?.feed_revision}`;
-  async function openResult(){const session=guided.session,scope=saveScope.current,owner=auth.profile?.id;if(!owner||!session||!resultAvailable(session,discovery.state?.feed_revision))return;const operationKey=`${owner}:${session.id}:${session.feed_revision}:${scope}`;if(openingResult.current===operationKey||openedResult.current===resultScope)return;openingResult.current=operationKey;const applicable=()=>mounted.current&&focused.current&&saveScope.current===scope&&authSession.getState().profile?.id===owner&&guidedLive.current.session?.id===session.id&&resultAvailable(guidedLive.current.session,discoveryLive.current.state?.feed_revision);
-    try{let reveal=false;const previous=item,measured=previous?measureMotionRect(posterOrigin):Promise.resolve(undefined);
+  useEffect(()=>{if(optimistic&&showResults&&guided.session&&guided.session.status!=='CHOSEN'&&!resultAvailable(guided.session,discovery.state?.feed_revision)){cinemaRef.current?.cancel();setShowResults(false);setMatchReveal(false);}},[optimistic,showResults,guided.session,discovery.state?.feed_revision]);
+  const journey=useSearchJourney(auth.profile?.id,guided.session?.search_id??guided.session?.id,screenFocused,resultAvailable(guided.session,discovery.state?.feed_revision),showResults);
+  const clarification=guided.session?.feed_revision===discovery.state?.feed_revision&&guided.session?.status==='ACTIVE'&&!guided.session.readiness?.ready?guided.session.readiness:undefined;
+  const readinessQuestion=clarification?.question??clarification?.blocker_message;
+  useEffect(()=>{clarificationTiming.reset();},[auth.profile?.id]);
+  useEffect(()=>{if(clarification?.question&&clarification.question_axis&&discovery.state)clarificationTiming.offered(discovery.state.feed_revision,clarification.question_axis,clarification.informative_decisions??guided.session?.decision_count??0);},[clarification?.question,clarification?.question_axis,discovery.state?.feed_revision]);
+  useEffect(()=>{const current=guided.session;if(!current||current.status!=='READY'||!resultAvailable(current,discovery.state?.feed_revision))return;
+    if(current.status!=='READY')return;
+    matchTiming.received(resultScope,current.feed_revision,current.decision_count,queue.lastReceipt?.guided_session?.id===current.id?queue.lastReceipt.request_id:undefined);clarificationTiming.ready(current.feed_revision,current.decision_count);
+    if(showResults&&screenFocused){const frame=requestAnimationFrame(()=>matchTiming.presented(resultScope,current.feed_revision,current.decision_count));return()=>cancelAnimationFrame(frame);}
+  },[resultScope,guided.session?.status,guided.session?.readiness?.ready,guided.session?.decision_count,discovery.state?.feed_revision,showResults,screenFocused]);
+
+  const presentationBlocked=useRef(false);presentationBlocked.current=aiOpen||filtersOpen||actionGuide||!!ratingCard||!!heldAnalysis;
+  async function openResult(manual=false){const session=guided.session,scope=saveScope.current,owner=auth.profile?.id;if(!owner||!session||!resultAvailable(session,discovery.state?.feed_revision))return;const operationKey=`${owner}:${session.id}:${session.feed_revision}:${scope}`;if(openingResult.current===operationKey||!manual&&openedResult.current===resultScope)return;openingResult.current=operationKey;const applicable=()=>mounted.current&&focused.current&&(manual||!presentationBlocked.current)&&saveScope.current===scope&&authSession.getState().profile?.id===owner&&guidedLive.current.session?.id===session.id&&resultAvailable(guidedLive.current.session,discoveryLive.current.state?.feed_revision);
+    try{if(!manual&&await matchWasDismissed(AsyncStorage,owner,session)){if(applicable()){openedResult.current=resultScope;setPresentedScope(resultScope);}return;}const verified=await guided.reload();if(!verified||verified.id!==session.id||!resultAvailable(verified,discoveryLive.current.state?.feed_revision)||!applicable())return;let reveal=false;const previous=item,measured=previous?measureMotionRect(posterOrigin):Promise.resolve(undefined);
       const plan=canPresentMatch(session,discovery.state?.feed_revision)?await prepareMatchPresentation(AsyncStorage,matchRevealKey(owner,session),applicable):{reveal:false};
       if(!plan)return;reveal=plan.reveal;
-      if(applicable()){openedResult.current=resultScope;setAiOpen(false);setMatchDeparture(undefined);setRevealScope(resultScope);setMatchReveal(reveal);setShowResults(true);if(reveal&&previous)observeDeparture(measured,()=>mounted.current&&focused.current&&saveScope.current===scope&&guidedLive.current.session?.id===session.id&&discoveryLive.current.state?.feed_revision===session.feed_revision,from=>setMatchDeparture({item:previous,from}));}
+      if(applicable()){openedResult.current=resultScope;setPresentedScope(resultScope);setAiOpen(false);setMatchDeparture(undefined);setRevealScope(resultScope);setMatchReveal(reveal);setShowResults(true);if(reveal&&previous)observeDeparture(measured,()=>mounted.current&&focused.current&&saveScope.current===scope&&guidedLive.current.session?.id===session.id&&discoveryLive.current.state?.feed_revision===session.feed_revision,from=>setMatchDeparture({item:previous,from}));}
     }finally{if(openingResult.current===operationKey)openingResult.current=undefined;}
   }
   useEffect(()=>{
-    if(!optimistic||!screenFocused||showResults||actionGuide||filtersOpen||ratingCard||heldAnalysis||!auth.profile?.id||!resultAvailable(guided.session,discovery.state?.feed_revision))return;
+    if(!optimistic||!screenFocused||showResults||aiOpen||actionGuide||filtersOpen||ratingCard||heldAnalysis||!auth.profile?.id||!resultAvailable(guided.session,discovery.state?.feed_revision))return;
     void openResult();
-  },[optimistic,screenFocused,showResults,aiOpen,actionGuide,filtersOpen,ratingCard,heldAnalysis,auth.profile?.id,guided.session?.id,guided.session?.status,guided.session?.feed_revision,guided.session?.readiness?.ready,guided.session?.result_kind,guided.session?.final_items[0]?.id,discovery.state?.feed_revision]);
+  },[optimistic,screenFocused,showResults,aiOpen,actionGuide,filtersOpen,ratingCard,heldAnalysis,auth.profile?.id,guided.session?.id,guided.session?.status,guided.session?.feed_revision,guided.session?.readiness?.ready,guided.session?.result_kind,guided.session?.validated_at,guided.session?.final_items[0]?.id,discovery.state?.feed_revision]);
   const syncNotice=<DecisionQueueNotice compact session={guided.session} revision={discovery.state?.feed_revision} onReadSession={guided.session?guided.reload:undefined} onRestore={id=>{optimisticSeen.current.delete(id);setDecisions(previous=>previous.filter(entry=>entry.item.id!==id));setBrowsed(previous=>previous.filter(value=>value!==id));void discovery.reload();}}/>;
   return (
     <SafeAreaView edges={['top','left','right']} style={styles.screen}>
-      <View testID="feed-live-fix" style={{flex:1,minHeight:0,width:'100%',maxWidth:440,alignSelf:'center'}}><ScrollView showsVerticalScrollIndicator={false} style={{flex:1,minHeight:0}} onLayout={event=>setCardViewportHeight(Math.round(event.nativeEvent.layout.height))} contentContainerStyle={[styles.shell,{maxWidth:440}]}><View onLayout={event=>setDiscoverHeaderHeight(Math.round(event.nativeEvent.layout.height))} style={{flexShrink:0}}>
+      <View testID="feed-live-fix" style={{flex:1,minHeight:0,width:'100%',maxWidth:440,alignSelf:'center'}}><View style={{flexShrink:0}}>
         <DiscoverHeader category={category} onCategory={key=>resetSession(normalizeCategory(key))} onHelp={()=>setActionGuide(true)} onConfigure={discovery.state?()=>setFiltersOpen(true):undefined}/>
 
         <View style={{alignItems:'flex-start',paddingHorizontal:12}}>{syncNotice}</View>
@@ -678,18 +751,20 @@ function FeedContent() {
 
         {saveMessage && (
           <View style={styles.saveNotice} accessibilityRole="alert" accessibilityLiveRegion="polite">
-            {savePending && <ActivityIndicator color="#D6FF3F" />}
+            {savePending && <ActivityIndicator color={brand.colors.accent} />}
             <Text style={styles.saveNoticeText}>{saveMessage}</Text>
           </View>
         )}
 
+        {guided.notice&&<Text accessibilityRole="alert" style={styles.empty}>{guided.notice}</Text>}
         {guided.error&&<View accessibilityRole="alert"><Text style={styles.empty}>{guided.error}</Text><Pressable accessibilityRole="button" onPress={()=>{void guided.reload();}}><Text style={styles.empty}>Verifica sessione</Text></Pressable></View>}
       </View>
-        {cardIsLoading && !showResults && <View style={styles.center}><ActivityIndicator color="#D6FF3F" /></View>}
+      <ScrollView showsVerticalScrollIndicator={false} style={{flex:1,minHeight:0}} onLayout={event=>setCardViewportHeight(Math.round(event.nativeEvent.layout.height))} contentContainerStyle={[styles.shell,{maxWidth:440}]}>
+        {cardIsLoading && !showResults && <View style={styles.center}><ActivityIndicator color={brand.colors.accent} /></View>}
 
         {showResults && (
           <View style={[styles.results,styles.resultsContent]}>
-            <Text style={mobile.muted}>{guided.session?.status==='CHOSEN'?'✓ Salvata nella sessione':'La tua selezione'}</Text>
+            {guided.session?.status==='CHOSEN'&&<Text style={mobile.muted}>✓ Salvata nella sessione</Text>}
             <Text style={mobile.title}>{optimistic?(guided.session?.status==='CHOSEN'?'Scelta confermata':topMatches.length?`${topMatches.length} ${topMatches.length===1?'proposta':'proposte'} per te`:'Nessun candidato idoneo con questi criteri'):topMatches.length===3?'Questi sono i tre da guardare.':'Servono più segnali.'}</Text>
             {!optimistic&&topMatches.length < 3 && (
               <View style={styles.emptyBox}>
@@ -699,9 +774,9 @@ function FeedContent() {
             )}
             {optimistic&&guided.session?.result_kind==='exploratory'&&<Text style={styles.empty}>Non hai espresso interessi positivi idonei. Queste sono proposte esplorative, non Like salvati.</Text>}
             {optimistic&&!topMatches.length&&<Text style={styles.empty}>Puoi ampliare i criteri nei filtri o avviare una nuova esplorazione. Non mostriamo un risultato inventato.</Text>}
-            <MatchSelection onRevealComplete={()=>{const session=guidedLive.current.session,owner=authSession.getState().profile?.id;if(owner&&owner===auth.profile?.id&&session&&session.id===guided.session?.id&&session.feed_revision===discoveryLive.current.state?.feed_revision)void completeMatchPresentation(AsyncStorage,matchRevealKey(owner,session));}} key={resultScope} departure={revealScope===resultScope?matchDeparture:undefined} reveal={matchReveal&&revealScope===resultScope} items={topMatches} chosenId={guided.session?.chosen_content_id} busy={guided.busy} canChoose={optimistic&&guided.session?.status!=='CHOSEN'} onChoose={match=>void guided.finish(match.id)} onOpen={setHeldAnalysis} onSave={match=>void bookmark(match)} onReason={setReasonCard}/>
+            <MatchSelection traceKey={resultScope} onRevealComplete={()=>{const session=guidedLive.current.session,owner=authSession.getState().profile?.id;if(owner&&owner===auth.profile?.id&&session&&session.id===guided.session?.id&&session.feed_revision===discoveryLive.current.state?.feed_revision)void completeMatchPresentation(AsyncStorage,matchRevealKey(owner,session));}} key={resultScope} departure={revealScope===resultScope?matchDeparture:undefined} reveal={matchReveal&&revealScope===resultScope} items={topMatches} chosenId={guided.session?.chosen_content_id} busy={guided.busy} canChoose={optimistic&&guided.session?.status!=='CHOSEN'} onChoose={match=>void guided.finish(match.id)} onOpen={setHeldAnalysis} onSave={match=>void bookmark(match)} onReason={setReasonCard}/>
 
-            <Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={()=>{if(guided.session?.status==='CHOSEN')void discovery.otherSuggestions();else setShowResults(false);}}><Text style={styles.chatEntryText}>{guided.session?.status==='CHOSEN'?'Nuova esplorazione con questi criteri':'Continua a esplorare'}</Text></Pressable><Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={()=>{setAiOpen(true);changeDraft('Vorrei cambiare direzione: ');}}><Text style={styles.chatEntryText}>Cambia direzione</Text></Pressable>
+            <Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={()=>{if(guided.session?.status==='CHOSEN')void discovery.otherSuggestions();else {const current=guided.session,owner=auth.profile?.id;if(current&&owner)void dismissMatch(AsyncStorage,owner,current);setPresentedScope(resultScope);setShowResults(false);}}}><Text style={styles.chatEntryText}>{guided.session?.status==='CHOSEN'?'Nuova esplorazione con questi criteri':'Continua a esplorare'}</Text></Pressable><Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={()=>{setAiOpen(true);changeDraft('Vorrei cambiare direzione: ');}}><Text style={styles.chatEntryText}>Cambia direzione</Text></Pressable>
             <Pressable accessibilityRole="button" style={styles.secondaryAction} onPress={() => {if(discovery.ready&&discovery.state)void discovery.otherSuggestions();else resetSession();}}>
               <RotateCcw color={ui.colors.text} size={18} />
               <Text style={styles.chatEntryText}>Altre proposte con questi criteri</Text>
@@ -709,8 +784,10 @@ function FeedContent() {
           </View>
         )}
 
+          {!showResults&&presentedScope===resultScope&&resultAvailable(guided.session,discovery.state?.feed_revision)&&<Pressable accessibilityRole='button' onPress={()=>void openResult(true)} style={styles.secondaryAction}><Text style={styles.chatEntryText}>Torna al Match</Text></Pressable>}
           {!cardIsLoading && !showResults && item && (
-            <View style={{position:'relative',marginHorizontal:16}}>
+            <View style={{position:'relative',marginHorizontal:8}}>
+              {isTransientFeedNotice(localNotice)&&<FeedConfirmation message={localNotice}/>}
               <Animated.View
                 style={[
                   styles.cardStage,
@@ -720,9 +797,9 @@ function FeedContent() {
                   }
                 ]}
               >
-                <SwipeDeck ref={deck} scope={`${auth.profile?.id}:${discovery.state?.feed_revision}`} cardId={item.id} nextItem={rankedPool.find(entry=>entry.id!==item.id&&!decidedIds.has(entry.id))} enabled={optimistic} disabled={actionsDisabled} availableHeight={cardViewportHeight===undefined?undefined:Math.max(0,cardViewportHeight-discoverHeaderHeight-16)} onSwipe={type=>swipe(type)}><View ref={posterOrigin} collapsable={false} pointerEvents={actionsDisabled ? 'none' : 'auto'}>
-                  <ContentCard platforms={discovery.config?.vocabulary.platforms} platformIds={discovery.state?.intent.platform_ids.length?discovery.state.intent.platform_ids:discovery.config?.preferred_platform_ids} availabilityModes={discovery.state?.intent.availability_modes} region={discovery.config?.region} availableHeight={cardViewportHeight===undefined?undefined:Math.max(0,cardViewportHeight-discoverHeaderHeight-16)} depth item={item} diagnosticContext={{revision:discovery.state?.feed_revision??0,card_index:pool.findIndex(c=>c.id===item.id)}} onPlatformOpen={trackPlatformClick} onHold={() => { if (!actionsDisabled) setHeldAnalysis(item); }} />
-                </View></SwipeDeck>
+                <Animated.View testID="direction-card-transition" style={{opacity:directionOpacity,transform:[{scale:directionScale},{translateY:directionLift}]}}><SwipeDeck ref={deck} scope={`${auth.profile?.id}:${discovery.state?.feed_revision}`} cardId={item.id} nextItem={rankedPool.find(entry=>entry.id!==item.id&&!decidedIds.has(entry.id))} enabled={optimistic} disabled={actionsDisabled} availableHeight={cardViewportHeight===undefined?undefined:Math.max(0,cardViewportHeight-16)} onSwipe={type=>swipe(type)}><View ref={posterOrigin} collapsable={false} pointerEvents={actionsDisabled ? 'none' : 'auto'}>
+                  <ContentCard platforms={discovery.config?.vocabulary.platforms} platformIds={discovery.state?.intent.platform_ids.length?discovery.state.intent.platform_ids:discovery.config?.preferred_platform_ids} availabilityModes={discovery.state?.intent.availability_modes} region={discovery.config?.region} availableHeight={cardViewportHeight===undefined?undefined:Math.max(0,cardViewportHeight-16)} onSave={()=>void bookmark(item)} saved={savedCard===item.id} busy={axisBusy} depth item={item} diagnosticContext={{revision:discovery.state?.feed_revision??0,card_index:pool.findIndex(c=>c.id===item.id)}} onPlatformOpen={trackPlatformClick} onHold={() => { if (!actionsDisabled) setHeldAnalysis(item); }} />
+                </View></SwipeDeck></Animated.View>
               </Animated.View>
             </View>
           )}
@@ -743,15 +820,15 @@ function FeedContent() {
 
       </ScrollView>
       {!showResults&&<DecisionActions saved={savedCard===item?.id} disabled={actionsDisabled||!item} onDiscard={()=>void swipe('left')} onInterest={()=>void swipe('right')} onSave={()=>{if(item)void bookmark(item);}} onWatched={()=>{if(item)setRatingCard(item);}}/>}
-      <View style={{flexShrink:0}}><ChatInvitation onPress={()=>setAiOpen(true)} refine={!!guided.session?.readiness?.question}/></View>{localNotice&&!showResults&&<Text accessibilityLiveRegion="polite" style={{fontFamily:v.font,color:v.colors.muted,fontSize:12,paddingHorizontal:16,paddingBottom:4}}>{localNotice}</Text>}
+      <View style={{flexShrink:0}}><ChatInvitation question={readinessQuestion} onPress={()=>setAiOpen(true)}/></View>{localNotice&&!showResults&&(!isTransientFeedNotice(localNotice)||!item)&&<Text accessibilityLiveRegion="polite" style={{fontFamily:v.font,color:v.colors.muted,fontSize:12,paddingHorizontal:16,paddingBottom:4}}>{localNotice}</Text>}
       </View>
 
       {actionGuide&&<Modal transparent animationType="none" onRequestClose={()=>setActionGuide(false)}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>Le tue scelte</Text><Text style={styles.empty}>Cuore: ti interessa. Scarta: non per questa ricerca. Salva: lo ritrovi nel Vault. Già visto: puoi dare un giudizio.</Text><Pressable style={styles.textAction} onPress={()=>{setActionGuide(false);if(draftOwner)void AsyncStorage.setItem('gaas_actions_v1:'+draftOwner,'seen');}}><Text style={styles.empty}>Ho capito</Text></Pressable></View></View></Modal>}
       {!!reasonCard&&<Modal transparent onRequestClose={()=>setReasonCard('')}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>Perché questa proposta?</Text><Text style={styles.empty}>{reasonCard}</Text><Text style={styles.empty}>Motivazioni dalle regole di selezione, non probabilità di gradimento.</Text><Pressable onPress={()=>setReasonCard('')}><Text style={styles.empty}>Chiudi</Text></Pressable></View></View></Modal>}
-      {ratingCard&&<Modal transparent animationType="fade" onRequestClose={()=>setRatingCard(undefined)}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>{ratingCard.title}: già visto</Text><Text style={styles.empty}>Il giudizio aggiorna il gusto duraturo. Non salva automaticamente nel Vault.</Text>{(['watched_liked','watched_disliked'] as const).map(kind=><Pressable key={kind} disabled={axisBusy} style={styles.primary} onPress={()=>{void rateCard(ratingCard,kind);}}><Text style={styles.primaryText}>{kind==='watched_liked'?'Apprezzato':'Non apprezzato'}</Text></Pressable>)}<Pressable disabled={axisBusy} accessibilityRole="button" onPress={()=>{void markSeen(ratingCard);}}><Text style={styles.empty}>Già visto, senza esprimere un giudizio</Text></Pressable><Pressable disabled={axisBusy} onPress={()=>setRatingCard(undefined)}><Text style={styles.empty}>Annulla</Text></Pressable></View></View></Modal>}
-      {aiOpen&&<DiscoveryChat open={aiOpen} onClose={()=>setAiOpen(false)} draft={aiDraft} onDraft={changeDraft} onSend={()=>{void sendAiMessage();}} discovery={discovery} reference={chatContext?.title} referenceItem={chatContext}/>}
+      {ratingCard&&<Modal transparent animationType="none" onRequestClose={()=>setRatingCard(undefined)}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>{ratingCard.title}: già visto</Text><Text style={styles.empty}>Il giudizio aggiorna il gusto duraturo. Non salva automaticamente nel Vault.</Text>{(['watched_liked','watched_disliked'] as const).map(kind=><Pressable key={kind} accessibilityRole="button" disabled={axisBusy} style={[styles.primary,{flexDirection:'row',gap:10,backgroundColor:brand.colors.raised,borderWidth:1,borderColor:kind==='watched_liked'?brand.colors.accent:brand.colors.discard}]} onPress={()=>{void rateCard(ratingCard,kind);}}>{kind==='watched_liked'?<ThumbsUp size={22} color={brand.colors.accent}/>:<ThumbsDown size={22} color={brand.colors.discard}/>}<Text style={[styles.primaryText,{color:brand.colors.text}]}>{kind==='watched_liked'?'Apprezzato':'Non apprezzato'}</Text></Pressable>)}<Pressable disabled={axisBusy} accessibilityRole="button" onPress={()=>{void markSeen(ratingCard);}}><Text style={styles.empty}>Già visto, senza esprimere un giudizio</Text></Pressable><Pressable disabled={axisBusy} onPress={()=>setRatingCard(undefined)}><Text style={styles.empty}>Annulla</Text></Pressable></View></View></Modal>}
+      {aiOpen&&<DiscoveryChat onSaveContent={card=>void bookmark(card)} open={aiOpen} onClose={closeChat} draft={aiDraft} onDraft={changeDraft} onSend={()=>{void sendAiMessage();}} discovery={discovery} reference={chatContext?.title} referenceItem={chatContext} attachableItem={showResults?undefined:item} onAttachReference={()=>{if(item&&!aiLoading)setChatFocus({mode:'title',reference:item});}} question={readinessQuestion} onDecline={()=>void sendAiMessage('Rifiuto questa proposta')} onClearReference={()=>void changeChatFocus('independent')} onFocusChoice={mode=>{const q=[...(discovery.state?.conversation??[])].reverse().find(m=>m.role==='assistant')?.focus_question;if(q)void sendAiMessage(mode==='title'?'Simile a questo':'Nuova ricerca',mode,q.request_id);}}/>}
       <Modal visible={filtersOpen} transparent animationType="slide" onRequestClose={()=>setFiltersOpen(false)}><View style={styles.aiBackdrop}><View style={styles.aiSheet}><Pressable accessibilityRole="button" style={styles.textAction} onPress={()=>setFiltersOpen(false)}><Text style={styles.empty}>Chiudi filtri</Text></Pressable><ScrollView><Pressable accessibilityRole="button" onPress={()=>{setFiltersOpen(false);setActionGuide(true);}} style={styles.textAction}><Text style={styles.empty}>Aiuto sulle azioni</Text></Pressable>{discovery.state&&discovery.config&&<DiscoveryFilters intent={discovery.state.intent} config={discovery.config} busy={discovery.busy} onApply={discovery.updateIntent} onReset={discovery.reset}/>}</ScrollView></View></View></Modal>
-      {heldAnalysis&&<ContentDetails item={heldAnalysis} onClose={()=>setHeldAnalysis(undefined)}/>}
+      {heldAnalysis&&<ContentDetails item={heldAnalysis} onSave={()=>void bookmark(heldAnalysis)} busy={axisBusy} saved={savedCard===heldAnalysis.id} onClose={()=>setHeldAnalysis(undefined)}/>}
       <Modal visible={premiumPrompt} transparent animationType="fade" onRequestClose={() => setPremiumPrompt(false)}>
         <View style={styles.aiBackdrop}>
           <View style={styles.premiumPanel}>
@@ -815,10 +892,10 @@ function FeedContent() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, minHeight:0, backgroundColor: '#0F1115', paddingHorizontal: 0, paddingTop: 8 },
+  screen: { flex: 1, minHeight:0, backgroundColor: brand.colors.background, paddingHorizontal: 0, paddingTop: 8 },
   futureCategories:{fontSize:14,lineHeight:20,color:ui.colors.muted,paddingHorizontal:16,paddingTop:8},
   textAction:{minHeight:44,justifyContent:'center'},
-  secondaryAction:{minHeight:44,marginHorizontal:16,padding:12,borderWidth:1,borderColor:ui.colors.border,borderRadius:12,alignItems:'center'},
+  secondaryAction:{minHeight:44,marginHorizontal:8,padding:12,borderWidth:1,borderColor:ui.colors.border,borderRadius:12,alignItems:'center'},
   resultMeta:{fontSize:14,lineHeight:21,color:ui.colors.muted},
   chatEntry:{minHeight:44,paddingHorizontal:12,gap:8,flexDirection:'row',alignItems:'center',borderRadius:12,backgroundColor:ui.colors.surface},
   chatEntryText:{fontSize:14,color:ui.colors.text},
@@ -844,16 +921,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#141820',
+    backgroundColor: brand.colors.raised,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)'
+    borderColor: brand.colors.border
   },
-  categoryActive: { backgroundColor: ui.colors.accent, borderColor: '#D6FF3F' },
+  categoryActive: { backgroundColor: ui.colors.accent, borderColor: brand.colors.accent },
   categoryText: {color:ui.colors.muted,fontSize:16,lineHeight:22,fontWeight:'600'},
-  categoryTextActive: { color: '#0F1115' },
+  categoryTextActive: { color: brand.colors.background },
   center: { flex: 1, justifyContent: 'center' },
   saveNotice: { marginHorizontal: 18, padding: 10, gap: 8, flexDirection: 'row', alignItems: 'center', borderRadius: 10, backgroundColor: '#1D222B' },
-  saveNoticeText: { flex: 1, color: '#F5F5F5', fontSize: 13, lineHeight: 18, fontWeight: '700' },
+  saveNoticeText: { flex: 1, color: brand.colors.text, fontSize: 13, lineHeight: 18, fontWeight: '700' },
   actionDisabled: { opacity: 0.45 },
   cardStage: {marginBottom:8,overflow:'visible'},
   cardActions: {flexDirection:'row',gap:8,paddingTop:12,paddingHorizontal:16,paddingBottom:8},
@@ -868,7 +945,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     backgroundColor: 'rgba(29,34,43,0.78)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)'
+    borderColor: brand.colors.border
   },
   intentBoxActive: {
     borderColor: 'rgba(214,255,63,0.34)',
@@ -879,17 +956,17 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
     backgroundColor: ui.colors.accent,
-    shadowColor: '#D6FF3F',
+    shadowColor: brand.colors.accent,
     shadowOpacity: 0.8,
     shadowRadius: 12
   },
   intentClear: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.06)' },
-  intentClearText: { color: '#B8BCC6', fontSize: 11, fontWeight: '900' },
+  intentClearText: { color: brand.colors.muted, fontSize: 11, fontWeight: '900' },
   intentInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   intentInput: {
     flex: 1,
     minHeight: 34,
-    color: '#F5F5F5',
+    color: brand.colors.text,
     fontSize: 13,
     fontWeight: '800',
     paddingHorizontal: 4,
@@ -905,10 +982,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: ui.colors.accent
   },
-  intentFeedback: { color: '#B8BCC6', fontSize: 11, lineHeight: 15, fontWeight: '700', paddingHorizontal: 22, paddingBottom: 3 },
+  intentFeedback: { color: brand.colors.muted, fontSize: 11, lineHeight: 15, fontWeight: '700', paddingHorizontal: 22, paddingBottom: 3 },
   intentSignals: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   intentChip: {
-    color: '#D6FF3F',
+    color: brand.colors.accent,
     fontSize: 11,
     fontWeight: '900',
     borderRadius: 999,
@@ -923,38 +1000,38 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: brand.colors.border,
     borderRadius: 8,
-    backgroundColor: '#181C24',
+    backgroundColor: brand.colors.surface,
     padding: 24
   },
-  emptyTitle: { color: '#F5F5F5', fontSize: 24, fontWeight: '900', textAlign: 'center' },
+  emptyTitle: { color: brand.colors.text, fontSize: 24, fontWeight: '900', textAlign: 'center' },
   empty: {color:ui.colors.muted,fontSize:14,lineHeight:21,textAlign:'left'},
   primary: {minHeight:48,padding:12,borderRadius:12,backgroundColor:ui.colors.accent,alignItems:'center',justifyContent:'center'},
   primaryText: {fontSize:16,lineHeight:24,color:ui.colors.onAccent,fontWeight:'700'},
   results: { paddingHorizontal: 18 },
   resultsContent: {gap:16,paddingBottom:24},
   resultsKicker: {color:ui.colors.accent,fontSize:14,lineHeight:21,fontWeight:'600'},
-  resultsTitle: { color: '#F5F5F5', fontSize: 26, lineHeight: 32, fontWeight: '900', letterSpacing: 0, marginBottom: 4 },
-  matchCard: { gap: 10, padding: 14, borderRadius: 8, backgroundColor: '#181C24', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  matchCardPrimary: { backgroundColor: ui.colors.surface, borderColor: '#D6FF3F' },
+  resultsTitle: { color: brand.colors.text, fontSize: 26, lineHeight: 32, fontWeight: '900', letterSpacing: 0, marginBottom: 4 },
+  matchCard: { gap: 10, padding: 14, borderRadius: 8, backgroundColor: brand.colors.surface, borderWidth: 1, borderColor: brand.colors.border },
+  matchCardPrimary: { backgroundColor: ui.colors.surface, borderColor: brand.colors.accent },
   matchHeader: { flexDirection: 'row', gap: 12 },
   matchImage: {width:76,height:110,borderRadius:10,backgroundColor:ui.colors.surface},
   matchInfo: { flex: 1, gap: 6, justifyContent: 'center' },
   matchTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rank: { color: ui.colors.muted, fontSize: 14, fontWeight: '600' },
   confidence: { color: ui.colors.muted, fontSize: 11, fontWeight: '900' },
-  score: { color: '#0F1115', backgroundColor: '#E8E6DF', overflow: 'hidden', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontWeight: '900' },
-  scorePrimary: { color: '#F5F5F5', backgroundColor: '#0F1115' },
-  matchTitle: { color: '#F5F5F5', fontSize: 20, lineHeight: 24, fontWeight: '900' },
+  score: { color: brand.colors.background, backgroundColor: '#E8E6DF', overflow: 'hidden', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontWeight: '900' },
+  scorePrimary: { color: brand.colors.text, backgroundColor: brand.colors.background },
+  matchTitle: { color: brand.colors.text, fontSize: 20, lineHeight: 24, fontWeight: '900' },
   matchTitlePrimary: {color:ui.colors.text,fontSize:22,lineHeight:28,fontWeight:'700'},
   matchReason: {color:ui.colors.muted,fontSize:14,lineHeight:21},
   matchReasonPrimary: {color:ui.colors.muted},
   signalRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  signal: { color: '#F5F5F5', fontSize: 14, fontWeight: '600', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  signal: { color: brand.colors.text, fontSize: 14, fontWeight: '600', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
   signalPrimary: { color: ui.colors.text, borderColor: 'rgba(15,17,21,0.24)' },
   platformRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  platform: { color: '#B8BCC6', fontSize: 14, fontWeight: '500', backgroundColor: '#1D222B', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, overflow: 'hidden' },
+  platform: { color: brand.colors.muted, fontSize: 14, fontWeight: '500', backgroundColor: '#1D222B', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, overflow: 'hidden' },
   platformPrimary: { color: ui.colors.text, backgroundColor: 'rgba(15,17,21,0.12)' },
   matchButton: {minHeight:48,padding:12,borderRadius:12,backgroundColor:ui.colors.accent,alignItems:'center',justifyContent:'center'},
   matchButtonPrimary: {backgroundColor:ui.colors.accent},
@@ -981,12 +1058,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(214,255,63,0.18)'
   },
-  analysisKicker: { color: '#D6FF3F', fontSize: 11, fontWeight: '900', textTransform: 'uppercase' },
-  analysisTitle: { color: '#F5F5F5', fontSize: 28, lineHeight: 31, fontWeight: '900' },
-  analysisCopy: { color: '#B8BCC6', fontSize: 14, lineHeight: 20, fontWeight: '800' },
+  analysisKicker: { color: brand.colors.accent, fontSize: 11, fontWeight: '900', textTransform: 'uppercase' },
+  analysisTitle: { color: brand.colors.text, fontSize: 28, lineHeight: 31, fontWeight: '900' },
+  analysisCopy: { color: brand.colors.muted, fontSize: 14, lineHeight: 20, fontWeight: '800' },
   analysisTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   analysisTag: {
-    color: '#D6FF3F',
+    color: brand.colors.accent,
     fontSize: 11,
     fontWeight: '900',
     paddingHorizontal: 9,
@@ -1049,10 +1126,10 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(214,255,63,0.26)'
   },
   matchKicker: { color: '#AAB4C3', fontSize: 10, letterSpacing: 0.6, fontWeight: '900', textTransform: 'uppercase' },
-  matchKickerSuper: { color: '#D6FF3F' },
-  matchOverlayTitle: { color: '#F5F5F5', fontSize: 25, lineHeight: 30, fontWeight: '900', textAlign: 'center' },
-  matchOverlayTitleSuper: { color: '#D6FF3F', fontSize: 30, lineHeight: 36 },
-  matchOverlayCopy: { color: '#B8BCC6', fontSize: 13, lineHeight: 19, fontWeight: '800', textAlign: 'center' },
+  matchKickerSuper: { color: brand.colors.accent },
+  matchOverlayTitle: { color: brand.colors.text, fontSize: 25, lineHeight: 30, fontWeight: '900', textAlign: 'center' },
+  matchOverlayTitleSuper: { color: brand.colors.accent, fontSize: 30, lineHeight: 36 },
+  matchOverlayCopy: { color: brand.colors.muted, fontSize: 13, lineHeight: 19, fontWeight: '800', textAlign: 'center' },
   particleRow: { flexDirection: 'row', gap: 10, paddingTop: 4 },
   particle: { width: 38, height: 1, borderRadius: 1, backgroundColor: 'rgba(214,255,63,0.42)' },
   particleSoft: { width: 78, backgroundColor: 'rgba(232,230,223,0.26)' },
@@ -1093,8 +1170,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(214,255,63,0.20)'
   },
   resultKicker: { color: '#AAB4C3', fontSize: 10, fontWeight: '900', textTransform: 'uppercase' },
-  resultTitle: { color: '#D6FF3F', fontSize: 28, lineHeight: 33, fontWeight: '900', textAlign: 'center' },
-  resultCopy: { color: '#B8BCC6', fontSize: 13, lineHeight: 18, fontWeight: '800', textAlign: 'center' },
+  resultTitle: { color: brand.colors.accent, fontSize: 28, lineHeight: 33, fontWeight: '900', textAlign: 'center' },
+  resultCopy: { color: brand.colors.muted, fontSize: 13, lineHeight: 18, fontWeight: '800', textAlign: 'center' },
   aiFloatingPill: {
     width: '100%',
     maxWidth: 520,
@@ -1108,12 +1185,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(29,34,43,0.76)',
     borderWidth: 1,
     borderColor: 'rgba(232,230,223,0.13)',
-    shadowColor: '#D6FF3F',
+    shadowColor: brand.colors.accent,
     shadowOpacity: 0.10,
     shadowRadius: 30,
     shadowOffset: { width: 0, height: 16 }
   },
-  aiFloatingText: { flex: 1, color: '#F5F5F5', fontSize: 14, fontWeight: '900' },
+  aiFloatingText: { flex: 1, color: brand.colors.text, fontSize: 14, fontWeight: '900' },
   aiBackdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -1127,13 +1204,13 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    backgroundColor: '#181C24',
+    backgroundColor: brand.colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)'
+    borderColor: brand.colors.border
   },
   aiSheetTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
-  aiKicker: { color: '#D6FF3F', fontSize: 11, fontWeight: '900', textTransform: 'uppercase' },
-  aiTitle: { color: '#F5F5F5', fontSize: 27, lineHeight: 31, fontWeight: '900', marginTop: 3 },
+  aiKicker: { color: brand.colors.accent, fontSize: 11, fontWeight: '900', textTransform: 'uppercase' },
+  aiTitle: { color: brand.colors.text, fontSize: 27, lineHeight: 31, fontWeight: '900', marginTop: 3 },
   aiClose: {
     width: 38,
     height: 38,
@@ -1142,7 +1219,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#1D222B',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)'
+    borderColor: brand.colors.border
   },
   aiMessages: { maxHeight: 360 },
   aiMessagesContent: { gap: 9, paddingVertical: 4 },
@@ -1153,7 +1230,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(214,255,63,0.16)'
   },
-  aiIntroText: { color: '#B8BCC6', fontSize: 13, lineHeight: 18, fontWeight: '800' },
+  aiIntroText: { color: brand.colors.muted, fontSize: 13, lineHeight: 18, fontWeight: '800' },
   chatBubble: {
     alignSelf: 'flex-start',
     maxWidth: '86%',
@@ -1163,8 +1240,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#1D222B'
   },
   chatBubbleUser: { alignSelf: 'flex-end', backgroundColor: ui.colors.accent },
-  chatText: { color: '#F5F5F5', fontSize: 13, lineHeight: 18, fontWeight: '800' },
-  chatTextUser: { color: '#0F1115' },
+  chatText: { color: brand.colors.text, fontSize: 13, lineHeight: 18, fontWeight: '800' },
+  chatTextUser: { color: brand.colors.background },
   questionChip: {
     alignSelf: 'flex-start',
     paddingHorizontal: 12,
@@ -1172,10 +1249,10 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)'
+    borderColor: brand.colors.border
   },
-  questionText: { color: '#F5F5F5', fontSize: 12, fontWeight: '900' },
-  aiSummary: { color: '#D6FF3F', fontSize: 13, lineHeight: 18, fontWeight: '900', paddingTop: 4 },
+  questionText: { color: brand.colors.text, fontSize: 12, fontWeight: '900' },
+  aiSummary: { color: brand.colors.accent, fontSize: 13, lineHeight: 18, fontWeight: '900', paddingTop: 4 },
   aiComposer: {
     minHeight: 52,
     flexDirection: 'row',
@@ -1184,11 +1261,11 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 6,
     borderRadius: 26,
-    backgroundColor: '#0F1115',
+    backgroundColor: brand.colors.background,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)'
+    borderColor: brand.colors.border
   },
-  aiInput: { flex: 1, maxHeight: 88, color: '#F5F5F5', fontSize: 14, lineHeight: 18, fontWeight: '800', paddingVertical: 10 },
+  aiInput: { flex: 1, maxHeight: 88, color: brand.colors.text, fontSize: 14, lineHeight: 18, fontWeight: '800', paddingVertical: 10 },
   aiSend: {
     width: 40,
     height: 40,
@@ -1204,16 +1281,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: ui.colors.accent
   },
-  startDriftText: { color: '#0F1115', fontSize: 13, fontWeight: '900' },
+  startDriftText: { color: brand.colors.background, fontSize: 13, fontWeight: '900' },
   premiumPanel: {
     marginHorizontal: 22,
     gap: 12,
     padding: 20,
     borderRadius: 18,
-    backgroundColor: '#181C24',
+    backgroundColor: brand.colors.surface,
     borderWidth: 1,
     borderColor: 'rgba(214,255,63,0.22)'
   },
-  premiumTitle: { color: '#F5F5F5', fontSize: 28, lineHeight: 32, fontWeight: '900' },
-  premiumCopy: { color: '#B8BCC6', fontSize: 14, lineHeight: 20, fontWeight: '800' }
+  premiumTitle: { color: brand.colors.text, fontSize: 28, lineHeight: 32, fontWeight: '900' },
+  premiumCopy: { color: brand.colors.muted, fontSize: 14, lineHeight: 20, fontWeight: '800' }
 });

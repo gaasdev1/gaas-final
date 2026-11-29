@@ -33,6 +33,76 @@ class ChatOperationsTests(unittest.IsolatedAsyncioTestCase):
  def payload(self):return ChatRequest(request_id=uuid4(),version=self.state['version'],message='TEST ONLY information')
  def answer(self):return ChatOperation(operation='inform',assistant_message='TEST ONLY answer'),{}
 
+ async def test_ambiguous_focus_waits_without_feed_change_then_similar_search_is_global(self):
+  from app.models.entities import Content,ContentGenre
+  from datetime import date
+  first=ChatRequest(request_id=uuid4(),version=self.state['version'],message='Qualcosa di più leggero.',selected_content_id=self.docs[0],focus='auto')
+  with patch('app.api.routes.discovery.converse',AsyncMock()) as model:
+   question=await chat(first,self.actor,self.db);model.assert_not_awaited()
+  self.assertFalse(question['feed_updated']);self.assertEqual(question['state']['intent'],self.state['intent']);self.assertEqual(question['state']['feed_revision'],self.state['feed_revision'])
+  self.assertEqual(question['focus_question']['reference_id'],str(self.docs[0]))
+  extra=uuid4();self.db.add(Content(id=extra,type='movie',source='fixture',external_id='FOCUS_EXTRA',title='TEST EXTRA',release_date=date(2000,1,1),is_adult=False,cover_url='https://example.com/extra.jpg'))
+  genre=await self.db.scalar(text("SELECT id FROM genres WHERE name='Documentario'"));self.db.add(ContentGenre(content_id=extra,genre_id=genre));await self.db.commit()
+  choose=ChatRequest(request_id=uuid4(),version=question['state']['version'],message='Simile a questo',selected_content_id=self.docs[0],focus='title',resolve_focus_request_id=first.request_id)
+  with patch('app.api.routes.discovery.converse',AsyncMock()) as model:
+   result=await chat(choose,self.actor,self.db);model.assert_not_awaited()
+  self.assertTrue(result['feed_updated']);self.assertEqual(result['state']['intent']['genres'],['Documentario'])
+  current=await store.state(self.db,self.owner);self.assertIn(extra,current['candidate_ids'])
+  self.assertEqual(await store.preferences(self.db,self.owner),self.prefs)
+
+ async def test_independent_focus_uses_original_request_without_old_title_filters(self):
+  first=ChatRequest(request_id=uuid4(),version=self.state['version'],message='Qualcosa di più leggero.',selected_content_id=self.docs[0],focus='auto')
+  question=await chat(first,self.actor,self.db)
+  choice=ChatRequest(request_id=uuid4(),version=question['state']['version'],message='Nuova ricerca',focus='independent',resolve_focus_request_id=first.request_id)
+  with patch('app.api.routes.discovery.converse',AsyncMock()) as model:
+   result=await chat(choice,self.actor,self.db);model.assert_not_awaited()
+  self.assertEqual(result['state']['intent']['genres'],[]);self.assertEqual(result['state']['intent']['moods'],['leggero'])
+  self.assertIn(self.thriller,(await store.state(self.db,self.owner))['candidate_ids']);self.assertEqual(await store.preferences(self.db,self.owner),self.prefs)
+
+ async def test_a_different_message_supersedes_the_focus_question_and_ids_are_stable(self):
+  first=ChatRequest(request_id=uuid4(),version=self.state['version'],message='Qualcosa di più leggero.',selected_content_id=self.docs[0],focus='auto');question=await chat(first,self.actor,self.db)
+  info=ChatRequest(request_id=uuid4(),version=question['state']['version'],message='Di cosa parla questo film?',selected_content_id=self.docs[0],focus='title')
+  with patch('app.api.routes.discovery.converse',AsyncMock(return_value=self.answer())):
+   result=await chat(info,self.actor,self.db)
+  self.assertFalse(result['feed_updated']);self.assertEqual(result['state']['conversation'][-2]['id'],str(info.request_id)+':user')
+  replay=await chat(info,self.actor,self.db);self.assertTrue(replay['operation_replayed']);self.assertEqual(result['state']['conversation'],replay['state']['conversation'])
+  stale=ChatRequest(request_id=uuid4(),version=result['state']['version'],message='Nuova ricerca',focus='independent',resolve_focus_request_id=first.request_id)
+  with self.assertRaises(HTTPException) as error:await chat(stale,self.actor,self.db)
+  self.assertEqual(error.exception.detail['code'],'stale_focus_question')
+
+ async def test_explicit_new_search_is_rules_only_and_empty_results_do_not_relax_filters(self):
+  payload=ChatRequest(request_id=uuid4(),version=self.state['version'],message='Nuova ricerca: thriller sotto 5 minuti.',focus='independent')
+  with patch('app.api.routes.discovery.converse',AsyncMock()) as model:
+   result=await chat(payload,self.actor,self.db);model.assert_not_awaited()
+  self.assertEqual(result['state']['intent']['genres'],['Thriller']);self.assertEqual(result['state']['intent']['max_minutes'],5)
+  self.assertEqual((await store.state(self.db,self.owner))['candidate_ids'],[]);self.assertEqual(await store.preferences(self.db,self.owner),self.prefs)
+
+ async def test_cancellation_before_claim_fences_a_delayed_post(self):
+  payload=self.payload();cancelled=await ops.cancel(self.db,self.owner,payload.request_id,payload)
+  self.assertEqual(cancelled['status'],'ABANDONED')
+  with patch('app.api.routes.discovery.converse',AsyncMock()) as model:
+   with self.assertRaises(HTTPException):await chat(payload,self.actor,self.db)
+   model.assert_not_awaited()
+  self.assertEqual((await store.state(self.db,self.owner))['version'],self.state['version'])
+
+ async def test_focus_cancellation_during_model_prevents_late_application(self):
+  payload=self.payload();entered=asyncio.Event();release=asyncio.Event()
+  async def model(*args,**kwargs):entered.set();await release.wait();return ChatOperation(operation='update_intent',assistant_message='TEST LATE',intent=DiscoveryIntent(genres=['Thriller'])),{}
+  with patch('app.api.routes.discovery.converse',AsyncMock(side_effect=model)):
+   task=asyncio.create_task(chat(payload,self.actor,self.db));await asyncio.wait_for(entered.wait(),5)
+   async with self.sessions() as other:result=await ops.cancel(other,self.owner,payload.request_id,payload)
+   self.assertEqual(result['status'],'ABANDONED');release.set()
+   with self.assertRaises(HTTPException):await task
+  current=await store.state(self.db,self.owner);self.assertEqual(current['intent'],self.state['intent']);self.assertEqual(current['conversation'],self.state['conversation'])
+
+ async def test_committed_operation_wins_late_cancel_and_other_owner_cannot_cancel_it(self):
+  payload=self.payload()
+  with patch('app.api.routes.discovery.converse',AsyncMock(return_value=self.answer())):result=await chat(payload,self.actor,self.db)
+  completed=await ops.cancel(self.db,self.owner,payload.request_id,payload);self.assertEqual(completed['status'],'COMPLETED');self.assertEqual(completed['response']['request_id'],str(payload.request_id))
+  with self.assertRaises(HTTPException) as error:await ops.cancel(self.db,uuid4(),payload.request_id)
+  self.assertEqual(error.exception.status_code,404)
+  self.assertEqual((await store.state(self.db,self.owner))['conversation'],result['state']['conversation'])
+
  async def test_old_client_without_recovery_id_is_rejected_before_model(self):
   with patch('app.api.routes.discovery.converse',AsyncMock(return_value=self.answer())) as model:
    with self.assertRaises(HTTPException) as error:await chat(ChatRequest(version=self.state['version'],message='TEST ONLY'),self.actor,self.db)

@@ -1,0 +1,12 @@
+{
+  "cli": {"version": ">= 16.0.0", "appVersionSource": "local"},
+  "build": {
+    "testflight": {
+      "distribution": "store",
+      "environment": "preview",
+      "env": {"GAAS_RELEASE_TARGET": "testflight"},
+      "ios": {"simulator": false, "image": "macos-sequoia-15.6-xcode-26.2"}
+    }
+  },
+  "submit": {"testflight": {"ios": {}}}
+}

@@ -1,8 +1,10 @@
+import {visual as brand} from '@/config/visual';
+import {Text} from '@/components/Typography';
 import {uniqueGenres,genreLabel} from '@/services/genres';
 import {theme as ui} from '@/config/theme';
 import {useState,useEffect,useRef} from 'react';
 import {recordUIEvent} from '@/services/diagnostics';
-import { ImageBackground, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ImageBackground, Linking, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BookOpen, ChevronDown, Gamepad2, Library, MonitorPlay, Music2, Play, Search, ShoppingBag, Sparkles, Tv, X } from 'lucide-react-native';
 import { Content } from '@/types/content';
@@ -27,7 +29,7 @@ function platformBrand(platform: string) {
   const key = platform.toLowerCase();
   if (key.includes('netflix')) return { Icon: MonitorPlay, bg: '#E50914', fg: '#FFFFFF' };
   if (key.includes('prime')) return { Icon: Play, bg: '#00A8E1', fg: '#020617' };
-  if (key.includes('apple')) return { Icon: Tv, bg: '#E8E6DF', fg: '#0F1115' };
+  if (key.includes('apple')) return { Icon: Tv, bg: '#E8E6DF', fg: brand.colors.background };
   if (key.includes('crunchyroll')) return { Icon: MonitorPlay, bg: '#F47521', fg: '#050505' };
   if (key.includes('steam')) return { Icon: Gamepad2, bg: '#66C0F4', fg: '#050505' };
   if (key.includes('playstation')) return { Icon: Gamepad2, bg: '#006FCD', fg: '#FFFFFF' };
@@ -37,7 +39,7 @@ function platformBrand(platform: string) {
   if (key.includes('kindle')) return { Icon: BookOpen, bg: '#FF9900', fg: '#050505' };
   if (key.includes('google')) return { Icon: Search, bg: '#4285F4', fg: '#FFFFFF' };
   if (key.includes('open')) return { Icon: Library, bg: '#7C3AED', fg: '#FFFFFF' };
-  return { Icon: ShoppingBag, bg: '#E8E6DF', fg: '#0F1115' };
+  return { Icon: ShoppingBag, bg: '#E8E6DF', fg: brand.colors.background };
 }
 
 function previewUrl(item: Content) {
@@ -101,7 +103,7 @@ export function ContentCard({ item, onPlatformOpen, onHold,diagnosticContext }: 
             ))}
           </View>
           <Pressable accessibilityRole="link" accessibilityLabel={previewLabel(item)} style={styles.previewFloat} onPress={openSource}>
-            <Play color="#0F1115" size={15} fill="#0F1115" />
+            <Play color={brand.colors.background} size={15} fill={brand.colors.background} />
             <Text style={styles.previewFloatText}>{previewLabel(item)}</Text>
           </Pressable>
         </LinearGradient>
@@ -119,7 +121,7 @@ export function ContentCard({ item, onPlatformOpen, onHold,diagnosticContext }: 
         <View style={styles.infoRow}>
           <Pressable accessibilityRole="button" accessibilityLabel="Apri dettagli del titolo" style={styles.moreButton} onPress={() => setExpanded((value) => !value)} onLongPress={onHold}>
             <Text style={styles.moreText}>Dettagli</Text>
-            <ChevronDown color="#D6FF3F" size={16} style={expanded && styles.moreIconOpen} />
+            <ChevronDown color={brand.colors.accent} size={16} style={expanded && styles.moreIconOpen} />
           </Pressable>
           <View style={styles.platformInline}>
             {platforms.slice(0, 3).map((platform) => {
@@ -151,7 +153,7 @@ export function ContentDetails({item,onClose}:{item:Content;onClose:()=>void}){
               <View style={styles.modalTop}>
                 <Text style={styles.modalTitle}>{item.title}</Text>
                 <Pressable accessibilityRole="button" accessibilityLabel="Chiudi dettagli" style={styles.closeButton} onPress={() => onClose()}>
-                  <X color="#F5F5F5" size={18} />
+                  <X color={brand.colors.text} size={18} />
                 </Pressable>
               </View>
               <Text style={styles.modalSummary}>{item.description}</Text>
@@ -202,10 +204,10 @@ const styles = StyleSheet.create({
     minHeight: 300,
     borderRadius: 8,
     overflow: 'hidden',
-    backgroundColor: '#181C24',
+    backgroundColor: brand.colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    shadowColor: '#0F1115',
+    borderColor: brand.colors.border,
+    shadowColor: brand.colors.background,
     shadowOpacity: 0.16,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 8 }
@@ -214,7 +216,7 @@ const styles = StyleSheet.create({
   imageShade: { flex: 1, justifyContent: 'space-between', alignItems: 'flex-start', padding: 14 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', gap: 7 },
   metaPill: {
-    color: '#F5F5F5',
+    color: brand.colors.text,
     backgroundColor: 'rgba(20,24,32,0.78)',
     borderColor: 'rgba(255,255,255,0.18)',
     borderWidth: 1,
@@ -225,7 +227,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '900'
   },
-  ratingPill: { backgroundColor: '#D6FF3F', color: '#0F1115', borderColor: '#D6FF3F' },
+  ratingPill: { backgroundColor: brand.colors.accent, color: brand.colors.background, borderColor: brand.colors.accent },
   previewFloat: {
     minHeight:44,
     alignSelf: 'flex-end',
@@ -237,13 +239,13 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     backgroundColor: 'rgba(232,230,223,0.92)'
   },
-  previewFloatText: { color: '#0F1115', fontSize: 14, fontWeight: '600' },
+  previewFloatText: { color: brand.colors.background, fontSize: 14, fontWeight: '600' },
   copy: { gap:10,padding:16,backgroundColor:ui.colors.surface },
   categoryLine: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, backgroundColor: 'rgba(214,255,63,0.12)', borderWidth: 1, borderColor: 'rgba(214,255,63,0.24)' },
-  cardCategory: { color: '#D6FF3F', fontSize: 16, lineHeight: 24, fontWeight: '900', textTransform: 'uppercase' },
+  cardCategory: { color: brand.colors.accent, fontSize: 16, lineHeight: 24, fontWeight: '900', textTransform: 'uppercase' },
   title: { color: ui.colors.text,fontSize:24,lineHeight:30,fontWeight:'700' },
-  aiLine: { color: '#F5F5F5', fontSize: 12, lineHeight: 16, fontWeight: '900', textAlign: 'left' },
-  summary: { color: '#B8BCC6', fontSize: 12, lineHeight: 16, fontWeight: '700', textAlign: 'left' },
+  aiLine: { color: brand.colors.text, fontSize: 12, lineHeight: 16, fontWeight: '900', textAlign: 'left' },
+  summary: { color: brand.colors.muted, fontSize: 12, lineHeight: 16, fontWeight: '700', textAlign: 'left' },
   infoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingTop: 1 },
   moreButton: { minHeight:44,flexDirection:'row',alignItems:'center',gap:8 },
   moreText: { color:ui.colors.accent,fontSize:16,fontWeight:'600' },
@@ -277,19 +279,19 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#141820',
+    backgroundColor: brand.colors.raised,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.10)'
   },
   modalSummary: { color: ui.colors.muted, fontSize: 16, lineHeight: 24, fontWeight: '400' },
-  modalInsight: { color: '#D6FF3F', fontSize: 15, lineHeight: 21, fontWeight: '900' },
+  modalInsight: { color: brand.colors.accent, fontSize: 15, lineHeight: 21, fontWeight: '900' },
   modalCommunity: { color: ui.colors.muted, fontSize: 14, lineHeight: 21, fontWeight: '400' },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   detailLabel: { color: ui.colors.muted, fontSize: 14, fontWeight: '600', textTransform: 'uppercase' },
-  detailValue: { color: '#F5F5F5', fontSize: 14, fontWeight: '600' },
+  detailValue: { color: brand.colors.text, fontSize: 14, fontWeight: '600' },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 2 },
   tag: {
-    color: '#D6FF3F',
+    color: brand.colors.accent,
     borderColor: '#2C3514',
     borderWidth: 1,
     borderRadius: 999,
@@ -309,9 +311,9 @@ const styles = StyleSheet.create({
     paddingLeft: 4,
     paddingRight: 9,
     paddingVertical: 4,
-    backgroundColor: '#141820',
+    backgroundColor: brand.colors.raised,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)'
+    borderColor: brand.colors.border
   },
-  platformText: { color: '#F5F5F5', fontSize: 14, fontWeight: '600' }
+  platformText: { color: brand.colors.text, fontSize: 14, fontWeight: '600' }
 });

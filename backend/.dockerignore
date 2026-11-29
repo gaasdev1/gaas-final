@@ -1,0 +1,10 @@
+.env
+.env.*
+__pycache__
+*.pyc
+*.key
+*.p8
+*.p12
+*private*.pem
+tests
+supabase/.temp

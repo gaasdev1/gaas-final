@@ -1,5 +1,7 @@
+import {visual as v} from '@/config/visual';
+import {Text} from '@/components/Typography';
 import { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet} from 'react-native';
 
 export function ActionButton({
   children,
@@ -29,21 +31,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexDirection: 'row',
     gap: 6,
-    backgroundColor: 'rgba(29,34,43,0.82)',
+    backgroundColor: v.colors.raised,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: v.colors.border,
     paddingHorizontal: 11
   },
   hot: {
-    backgroundColor: '#D6FF3F',
-    borderColor: '#D6FF3F'
+    backgroundColor: v.colors.accent,
+    borderColor: v.colors.accent
   },
   label: {
-    color: '#F5F5F5',
+    color: v.colors.text,
     fontSize: 11,
     fontWeight: '900'
   },
   hotLabel: {
-    color: '#0F1115'
+    color: v.colors.onAccent
   }
 });

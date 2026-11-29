@@ -1,5 +1,7 @@
+import {AnimatedText} from '@/components/AnimatedTypography';
+import {Text} from '@/components/Typography';
 import {useEffect,useRef,useState} from 'react';
-import {Pressable,Text,View} from 'react-native';
+import {Pressable,View} from 'react-native';
 import Animated,{useSharedValue,useAnimatedStyle,withTiming,withSpring,interpolateColor,cancelAnimation} from 'react-native-reanimated';
 import {Film,Tv,Sparkles,BookOpen,LibraryBig,Gamepad2,Check} from 'lucide-react-native';
 import {betaCategories} from '@/config/categories';
@@ -26,7 +28,7 @@ export function CategoryPill({category,selected,disabled=false,onPress}:{categor
  return <Animated.View style={[{borderRadius:28,borderWidth:1,opacity:category.enabled?1:.5,maxWidth:'100%'},style]}>
   <Pressable accessibilityRole="button" accessibilityLabel={category.label+(category.enabled?'':', In arrivo')} accessibilityState={{selected,disabled:disabled||!category.enabled}} aria-pressed={selected} disabled={disabled||!category.enabled} onPress={onPress} onPressIn={()=>{scale.value=reduced?1:withTiming(.95,{duration:80});}} onPressOut={()=>{scale.value=reduced?1:withSpring(1,{damping:18,stiffness:220});}} style={{minHeight:48,paddingHorizontal:14,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:8,flexWrap:'wrap'}}>
    <Icon size={19} strokeWidth={1.8} color={category.enabled&&selected?accent:v.colors.muted}/>
-   <Animated.Text style={[s.label,{flexShrink:1},label]}>{category.label}</Animated.Text>
+   <AnimatedText style={[s.label,{flexShrink:1},label]}>{category.label}</AnimatedText>
    {category.enabled?<Animated.View style={[{overflow:'hidden'},tick]}><Check size={17} color={accent}/></Animated.View>:<Text style={[s.muted,{fontSize:11}]}>In arrivo</Text>}
   </Pressable>
  </Animated.View>;

@@ -1,5 +1,6 @@
+import {Text} from '@/components/Typography';
 import {useEffect,useMemo,useRef,type ReactNode} from 'react';
-import {Modal,View,Text,Pressable,PanResponder,KeyboardAvoidingView,Platform,useWindowDimensions} from 'react-native';
+import {Modal,View,Pressable,PanResponder,KeyboardAvoidingView,Platform,useWindowDimensions} from 'react-native';
 import Animated,{useAnimatedStyle,withTiming,withSpring,cancelAnimation,useSharedValue,runOnJS,type SharedValue} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useIsFocused} from '@react-navigation/native';

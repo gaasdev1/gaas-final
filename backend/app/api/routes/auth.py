@@ -1,5 +1,5 @@
 import time
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response,Header
 from fastapi.security import OAuth2PasswordRequestForm
 
 from app.api.deps import oauth2_scheme
@@ -17,10 +17,10 @@ async def verified_identity(token: str = Depends(oauth2_scheme)) -> dict:
 
 
 @router.post("/recover")
-async def recover(payload: RecoveryIn) -> dict:
-    if not get_settings().auth_redirect_url:
+async def recover(payload: RecoveryIn,client:str=Header(default='web',alias='X-GAAS-Client')) -> dict:
+    if client not in {'ios','android'} and not get_settings().auth_redirect_url:
         raise HTTPException(status_code=503, detail={"code": "recovery_not_configured"})
-    await supabase_request("POST", redirect_path("recover"), json={"email": payload.email})
+    await supabase_request("POST", redirect_path("recover",client), json={"email": payload.email})
     return {"ok": True}
 
 
@@ -42,8 +42,8 @@ def token_from_auth_response(data: dict) -> TokenOut:
 
 
 @router.post("/register", response_model=RegistrationOut)
-async def register(payload: RegisterIn) -> RegistrationOut:
-    data = await sign_up(payload.email, payload.password, payload.username)
+async def register(payload: RegisterIn,client:str=Header(default='web',alias='X-GAAS-Client')) -> RegistrationOut:
+    data = await sign_up(payload.email,payload.password,payload.username,client=client) if client in {'ios','android'} else await sign_up(payload.email,payload.password,payload.username)
     if data.get("access_token"):
         return RegistrationOut(session=token_from_auth_response(data), message="Registrazione completata.")
     return RegistrationOut(requires_email_confirmation=True,

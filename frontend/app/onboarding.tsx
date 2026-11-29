@@ -1,5 +1,8 @@
+import {CatalogFilterControls} from '@/components/CatalogFilterControls';
+import {catalogFilterError,type CatalogFilters} from '@/services/catalog-filters';
+import {Text} from '@/components/Typography';
 import {useEffect,useRef,useState} from 'react';
-import {View,Text,ScrollView} from 'react-native';
+import {View,ScrollView} from 'react-native';
 import Animated from 'react-native-reanimated';
 import {Film,Tv,Sparkles} from 'lucide-react-native';
 import {router} from 'expo-router';
@@ -29,6 +32,7 @@ export default function Onboarding(){
 function OnboardingForm({onReceipt}:{onReceipt:(receipt:OnboardingReceipt)=>void}){
  const auth=useAuthState(),owner=auth.profile?.id,[intro,setIntro]=useState<boolean>(),introDismissed=useRef(false),questions=useOnboardingQuestions();
  const [categories,setCategories]=useState<string[]>(activeCategories.map(entry=>entry.key)),[genres,setGenres]=useState<GenreOption[]>([]),[favorites,setFavorites]=useState<string[]>([]),[platforms,setPlatforms]=useState<PlatformChoice[]>([]),[selectedPlatforms,setSelectedPlatforms]=useState<string[]>([]);
+ const [catalogFilters,setCatalogFilters]=useState<CatalogFilters>({});
  const [saving,setSaving]=useState(false),[error,setError]=useState(''),busy=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{let active=true;const revision=authSession.revision;void claimOnboardingIntro(AsyncStorage,owner,()=>active&&authSession.revision===revision).then(show=>{if(active)setIntro(introDismissed.current?false:show);});return()=>{active=false;};},[owner]);
@@ -37,9 +41,9 @@ function OnboardingForm({onReceipt}:{onReceipt:(receipt:OnboardingReceipt)=>void
  // Reuse the existing finite, authenticated curation: at most five records.
  const artwork=useQuery({queryKey:['for-you',owner],enabled:!!owner&&intro===true,staleTime:300000,queryFn:async({signal})=>(await api.get<{items:Content[]}>('/discovery/for-you',{signal})).data});
  async function finish(){
-  if(busy.current||questions.moving)return;if(!categories.length){setError('Scegli almeno Film o Serie TV.');return;}
+  if(busy.current||questions.moving)return;const filterProblem=catalogFilterError(catalogFilters);if(filterProblem){setError(filterProblem);return;}if(!categories.length){setError('Scegli almeno Film o Serie TV.');return;}
   busy.current=true;setSaving(true);setError('');const revision=authSession.revision;
-  try{const response=await api.post('/onboarding',onboardingPayload(categories,favorites,selectedPlatforms));
+  try{const response=await api.post('/onboarding',{...onboardingPayload(categories,favorites,selectedPlatforms),...catalogFilters});
    if(response.data?.ok!==true)throw new Error('Missing onboarding confirmation');
    if(alive.current&&owner&&revision===authSession.revision)onReceipt({owner,revision,categories:[...categories],genres:[...favorites]});
    const profile=await authSession.reloadProfile();
@@ -49,7 +53,7 @@ function OnboardingForm({onReceipt}:{onReceipt:(receipt:OnboardingReceipt)=>void
  }
  const render=(step:number,outgoing:boolean)=>{const disabled=saving||questions.moving||outgoing;return <View style={{gap:20}}>
   <QuestionStagger progress={questions.progress} outgoing={outgoing} index={0}><Text accessibilityRole="header" accessibilityLiveRegion={outgoing?'none':'polite'} style={s.title}>{['Da cosa vuoi iniziare?','Quali storie ti attirano?','Dove guardi di solito?'][step]}</Text></QuestionStagger><QuestionStagger progress={questions.progress} outgoing={outgoing} index={1}>
-  {step===0?<View style={s.wrap}>{betaCategories.map(entry=><MotionChoice key={entry.key} label={entry.label+(entry.enabled?'':' · In arrivo')} disabled={disabled||!entry.enabled} selected={categories.includes(entry.key)} icon={entry.key==='movie'?<Film size={22} color={v.colors.accent}/>:entry.key==='tv'?<Tv size={22} color={v.colors.accent}/>:<Sparkles size={22} color={v.colors.muted}/>} onPress={()=>setCategories(values=>values.includes(entry.key)?values.filter(x=>x!==entry.key):[...values,entry.key])}/>)}</View>:step===1?<><Text style={s.muted}>Facoltativi. Potrai cambiarli nel Profilo.</Text><View style={s.wrap}>{genres.filter(genre=>!genre.categories?.length||genre.categories.some(category=>categories.includes(category))||genreSelected(favorites,genre.key)).map(genre=><MotionChoice key={genre.key} label={genre.label} selected={genreSelected(favorites,genre.key)} disabled={disabled} onPress={()=>setFavorites(toggleGenre(favorites,genre.key))}/>)}</View></>:<PlatformSelector animated platforms={platforms} selected={selectedPlatforms} disabled={disabled} onChange={setSelectedPlatforms}/>}</QuestionStagger></View>;};
+  {step===0?<View style={s.wrap}>{betaCategories.map(entry=><MotionChoice key={entry.key} label={entry.label+(entry.enabled?'':' · In arrivo')} disabled={disabled||!entry.enabled} selected={categories.includes(entry.key)} icon={entry.key==='movie'?<Film size={22} color={v.colors.accent}/>:entry.key==='tv'?<Tv size={22} color={v.colors.accent}/>:<Sparkles size={22} color={v.colors.muted}/>} onPress={()=>setCategories(values=>values.includes(entry.key)?values.filter(x=>x!==entry.key):[...values,entry.key])}/>)}</View>:step===1?<><Text style={s.muted}>Facoltativi. Potrai cambiarli nel Profilo.</Text><View style={s.wrap}>{genres.filter(genre=>!genre.categories?.length||genre.categories.some(category=>categories.includes(category))||genreSelected(favorites,genre.key)).map(genre=><MotionChoice key={genre.key} label={genre.label} selected={genreSelected(favorites,genre.key)} disabled={disabled} onPress={()=>setFavorites(toggleGenre(favorites,genre.key))}/>)}</View></>:<View style={{gap:20}}><PlatformSelector animated platforms={platforms} selected={selectedPlatforms} disabled={disabled} onChange={setSelectedPlatforms}/><Text style={s.muted}>Anno e voto sono facoltativi. Potrai cambiarli nel Profilo.</Text><CatalogFilterControls value={catalogFilters} onChange={setCatalogFilters} disabled={disabled}/></View>}</QuestionStagger></View>;};
  return <ScrollView testID="onboarding-route" style={s.screen} contentContainerStyle={{padding:18,paddingBottom:32}}><View style={{width:'100%',maxWidth:540,alignSelf:'center',gap:24}}>
   <QuietAction compact label="Esci" disabled={saving} onPress={()=>void authSession.logout()}/>
   {intro===undefined?<View style={{gap:24}}><Text style={s.title}>GAAS</Text><Button primary label="Continua" onPress={dismissIntro}/></View>:intro?<OnboardingIntro items={artwork.data?.items??[]} onContinue={dismissIntro}/>:<>

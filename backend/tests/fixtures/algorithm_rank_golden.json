@@ -1,0 +1,4281 @@
+{
+  "new_user": {
+    "before_diversity": [
+      [
+        "4",
+        0,
+        []
+      ],
+      [
+        "3",
+        0,
+        []
+      ],
+      [
+        "2",
+        0,
+        []
+      ],
+      [
+        "7",
+        0,
+        []
+      ],
+      [
+        "9",
+        0,
+        []
+      ],
+      [
+        "0",
+        0,
+        []
+      ],
+      [
+        "1",
+        0,
+        []
+      ],
+      [
+        "6",
+        0,
+        []
+      ],
+      [
+        "8",
+        0,
+        []
+      ],
+      [
+        "11",
+        0,
+        []
+      ],
+      [
+        "10",
+        0,
+        []
+      ],
+      [
+        "5",
+        0,
+        []
+      ]
+    ],
+    "after_diversity": [
+      [
+        "4",
+        0,
+        []
+      ],
+      [
+        "9",
+        0,
+        []
+      ],
+      [
+        "3",
+        -0.8,
+        [
+          {
+            "source": "diversity",
+            "value": -0.8,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "2",
+        0,
+        []
+      ],
+      [
+        "7",
+        0,
+        []
+      ],
+      [
+        "0",
+        0,
+        []
+      ],
+      [
+        "1",
+        0,
+        []
+      ],
+      [
+        "6",
+        0,
+        []
+      ],
+      [
+        "8",
+        0,
+        []
+      ],
+      [
+        "11",
+        0,
+        []
+      ],
+      [
+        "10",
+        0,
+        []
+      ],
+      [
+        "5",
+        0,
+        []
+      ]
+    ]
+  },
+  "consistent_history_no_session": {
+    "before_diversity": [
+      [
+        "4",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "3",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "2",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "7",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "0",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "1",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "6",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "8",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "5",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "9",
+        0,
+        []
+      ],
+      [
+        "11",
+        0,
+        []
+      ],
+      [
+        "10",
+        0,
+        []
+      ]
+    ],
+    "after_diversity": [
+      [
+        "4",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "3",
+        6.2,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          },
+          {
+            "source": "diversity",
+            "value": -0.8,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "2",
+        5.4,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          },
+          {
+            "source": "diversity",
+            "value": -1.6,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "7",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "0",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "1",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "6",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "8",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "5",
+        7,
+        [
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "9",
+        0,
+        []
+      ],
+      [
+        "11",
+        0,
+        []
+      ],
+      [
+        "10",
+        0,
+        []
+      ]
+    ]
+  },
+  "concentrated_tastes": {
+    "before_diversity": [
+      [
+        "2",
+        12.98,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "0",
+        12.98,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        12.98,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "8",
+        11.48,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "9",
+        0,
+        []
+      ],
+      [
+        "11",
+        0,
+        []
+      ],
+      [
+        "10",
+        0,
+        []
+      ]
+    ],
+    "after_diversity": [
+      [
+        "2",
+        12.98,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "0",
+        12.18,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "diversity",
+            "value": -0.8,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "1",
+        11.38,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "diversity",
+            "value": -1.6,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "8",
+        11.48,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "9",
+        0,
+        []
+      ],
+      [
+        "11",
+        0,
+        []
+      ],
+      [
+        "10",
+        0,
+        []
+      ]
+    ]
+  },
+  "varied_tastes": {
+    "before_diversity": [
+      [
+        "4",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "3",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "2",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "7",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "0",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "6",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "5",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ]
+    ],
+    "after_diversity": [
+      [
+        "4",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "3",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "2",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "7",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "0",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "6",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "5",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ]
+    ]
+  },
+  "broad_explicit_constraints": {
+    "before_diversity": [
+      [
+        "4",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "3",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "2",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "7",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "0",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "6",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "5",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ]
+    ],
+    "after_diversity": [
+      [
+        "4",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "3",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "2",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "7",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "0",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "6",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "5",
+        3.9375,
+        [
+          {
+            "source": "session_genres",
+            "value": 1.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 0.75,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.1875,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 0.375,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.125,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ]
+    ]
+  },
+  "only_discards": {
+    "before_diversity": [
+      [
+        "9",
+        0,
+        []
+      ],
+      [
+        "11",
+        0,
+        []
+      ],
+      [
+        "10",
+        0,
+        []
+      ],
+      [
+        "8",
+        -2.52,
+        [
+          {
+            "source": "session_genres",
+            "value": -0.72,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": -1.08,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": -0.27,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": -0.27,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": -0.18,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ]
+    ],
+    "after_diversity": [
+      [
+        "9",
+        0,
+        []
+      ],
+      [
+        "11",
+        -0.8,
+        [
+          {
+            "source": "diversity",
+            "value": -0.8,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "10",
+        -1.6,
+        [
+          {
+            "source": "diversity",
+            "value": -1.6,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "8",
+        -2.52,
+        [
+          {
+            "source": "session_genres",
+            "value": -0.72,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": -1.08,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": -0.27,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": -0.27,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": -0.18,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ]
+    ]
+  },
+  "two_interests_no_dimensions": {
+    "before_diversity": [
+      [
+        "0",
+        12.98,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        12.98,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "8",
+        11.48,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "9",
+        0,
+        []
+      ],
+      [
+        "11",
+        0,
+        []
+      ],
+      [
+        "10",
+        0,
+        []
+      ]
+    ],
+    "after_diversity": [
+      [
+        "0",
+        12.98,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        12.18,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "diversity",
+            "value": -0.8,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "8",
+        9.88,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "diversity",
+            "value": -1.6,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "9",
+        0,
+        []
+      ],
+      [
+        "11",
+        0,
+        []
+      ],
+      [
+        "10",
+        0,
+        []
+      ]
+    ]
+  },
+  "precise_explicit_criteria": {
+    "before_diversity": [
+      [
+        "0",
+        16.98,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        16.98,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "extraA",
+        15.48,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "8",
+        15.48,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "extraB",
+        12.66,
+        [
+          {
+            "source": "intent_genres",
+            "value": 2.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          }
+        ]
+      ]
+    ],
+    "after_diversity": [
+      [
+        "0",
+        16.98,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        16.18,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "diversity",
+            "value": -0.8,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "extraA",
+        13.88,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "diversity",
+            "value": -1.6,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "8",
+        15.48,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "extraB",
+        12.66,
+        [
+          {
+            "source": "intent_genres",
+            "value": 2.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          }
+        ]
+      ]
+    ]
+  },
+  "incompatible_constraints": {
+    "before_diversity": [],
+    "after_diversity": []
+  },
+  "two_remaining_proposals": {
+    "before_diversity": [
+      [
+        "0",
+        16.98,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        16.98,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ]
+    ],
+    "after_diversity": [
+      [
+        "0",
+        16.98,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        16.18,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "diversity",
+            "value": -0.8,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ]
+    ]
+  },
+  "zero_candidates": {
+    "before_diversity": [],
+    "after_diversity": []
+  },
+  "incomplete_metadata": {
+    "before_diversity": [
+      [
+        "valid",
+        4.0,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          }
+        ]
+      ]
+    ],
+    "after_diversity": [
+      [
+        "valid",
+        4.0,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          }
+        ]
+      ]
+    ]
+  },
+  "direction_change": {
+    "before_diversity": [
+      [
+        "9",
+        4.0,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          }
+        ]
+      ],
+      [
+        "11",
+        4.0,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          }
+        ]
+      ],
+      [
+        "10",
+        4.0,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          }
+        ]
+      ]
+    ],
+    "after_diversity": [
+      [
+        "9",
+        4.0,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          }
+        ]
+      ],
+      [
+        "11",
+        3.2,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "diversity",
+            "value": -0.8,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "10",
+        2.4,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "diversity",
+            "value": -1.6,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ]
+    ]
+  },
+  "rating_before": {
+    "before_diversity": [
+      [
+        "D",
+        3,
+        [
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "C",
+        0,
+        []
+      ]
+    ],
+    "after_diversity": [
+      [
+        "D",
+        3,
+        [
+          {
+            "source": "watched",
+            "value": 3,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ],
+      [
+        "C",
+        0,
+        []
+      ]
+    ]
+  },
+  "rating_after_replacement": {
+    "before_diversity": [
+      [
+        "C",
+        0,
+        []
+      ],
+      [
+        "D",
+        -4,
+        [
+          {
+            "source": "watched",
+            "value": -4,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ]
+    ],
+    "after_diversity": [
+      [
+        "C",
+        0,
+        []
+      ],
+      [
+        "D",
+        -4,
+        [
+          {
+            "source": "watched",
+            "value": -4,
+            "reason": "Giudizi sui contenuti gi\u00e0 visti"
+          }
+        ]
+      ]
+    ]
+  },
+  "receipt_or_read_replay": {
+    "before_diversity": [
+      [
+        "2",
+        12.98,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "0",
+        12.98,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        12.98,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "8",
+        11.48,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "9",
+        0,
+        []
+      ],
+      [
+        "11",
+        0,
+        []
+      ],
+      [
+        "10",
+        0,
+        []
+      ]
+    ],
+    "after_diversity": [
+      [
+        "2",
+        12.98,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "0",
+        12.18,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "diversity",
+            "value": -0.8,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "1",
+        11.38,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "diversity",
+            "value": -1.6,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "8",
+        11.48,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 4.92,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.23,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "9",
+        0,
+        []
+      ],
+      [
+        "11",
+        0,
+        []
+      ],
+      [
+        "10",
+        0,
+        []
+      ]
+    ]
+  },
+  "unshown_proposal": {
+    "before_diversity": [
+      [
+        "2",
+        14.0,
+        [
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 6.0,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.5,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 1.0,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "0",
+        12.5,
+        [
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 3.0,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.5,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 1.0,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        12.5,
+        [
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 3.0,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.5,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 1.0,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ]
+    ],
+    "after_diversity": [
+      [
+        "2",
+        14.0,
+        [
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 6.0,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.5,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 1.0,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "0",
+        11.7,
+        [
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 3.0,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.5,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 1.0,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "diversity",
+            "value": -0.8,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "1",
+        10.9,
+        [
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 3.0,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.5,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 1.0,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "diversity",
+            "value": -1.6,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ]
+    ]
+  },
+  "ineligible_decisions_still_count": {
+    "before_diversity": [
+      [
+        "0",
+        19.5,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 6.0,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.5,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 1.0,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        19.5,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 6.0,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.5,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 1.0,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "unseen",
+        18.0,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 6.0,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.5,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 1.0,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ]
+    ],
+    "after_diversity": [
+      [
+        "0",
+        19.5,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 6.0,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.5,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 1.0,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "1",
+        18.7,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 6.0,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.5,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 1.0,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "diversity",
+            "value": -0.8,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "unseen",
+        16.4,
+        [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 6.0,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.5,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 1.0,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "diversity",
+            "value": -1.6,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ]
+    ]
+  },
+  "one_language_dimension_counted_twice": {
+    "before_diversity": [
+      [
+        "4",
+        8.276,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.446,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "2",
+        8.276,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.446,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "0",
+        8.276,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.446,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "8",
+        6.776,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.446,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "10",
+        6.776,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.446,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "9",
+        5.114,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": -0.216,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "11",
+        5.114,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": -0.216,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ]
+    ],
+    "after_diversity": [
+      [
+        "4",
+        8.276,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.446,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          }
+        ]
+      ],
+      [
+        "2",
+        7.476,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.446,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "diversity",
+            "value": -0.8,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "0",
+        6.676,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.446,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "diversity",
+            "value": -1.6,
+            "reason": "Diversit\u00e0 rispetto alle proposte precedenti"
+          }
+        ]
+      ],
+      [
+        "8",
+        6.776,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.446,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "10",
+        6.776,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.446,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "9",
+        5.114,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": -0.216,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ],
+      [
+        "11",
+        5.114,
+        [
+          {
+            "source": "session_genres",
+            "value": 3.28,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 1.23,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": -0.216,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.82,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          }
+        ]
+      ]
+    ]
+  }
+}

@@ -32,10 +32,13 @@ async def validate_generated_terms(db,value,retained=None):
 
 
 @router.get('/for-you')
-async def for_you(user_id:UUID=Depends(verified_user_id),db:AsyncSession=Depends(get_db)):
+async def for_you(category:str|None=Query(default=None,pattern='^(movie|tv)$'),user_id:UUID=Depends(verified_user_id),db:AsyncSession=Depends(get_db)):
     from app.discovery.curation import for_you as curate
+    # Ranking projection and final card hydration share one current snapshot.
+    # verified_user_id performs Auth verification without using this DB session.
+    await db.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY'))
     await store.require_ready(db)
-    return await curate(db,user_id)
+    return await curate(db,user_id,category=category)
 
 
 @router.get('/config')
@@ -60,14 +63,15 @@ async def bootstrap(user_id:UUID=Depends(verified_user_id),db:AsyncSession=Depen
     if not await store.schema_ready(db):
         return {'config':await configuration(db,user_id),'state':None,'page':None}
     try:
-        state,page,remaining=await fast_page(db,user_id,None,bootstrap=True)
+        state,page,remaining=await fast_page(db,user_id,None,bootstrap=True,commit=False)
     except HTTPException as failure:
         if failure.detail!={'code':'discovery_not_initialized'}:raise
         await store.state(db,user_id)
-        state,page,remaining=await fast_page(db,user_id,None,bootstrap=True)
+        state,page,remaining=await fast_page(db,user_id,None,bootstrap=True,commit=False)
     config=await configuration(db,user_id,remaining)
     from app.discovery.guided import current_public
     session=await current_public(db,user_id,state['feed_revision']) if config['guided_ready'] else None
+    await db.commit()
     return {'config':config,'state':state,'page':page,'guided_session':session}
 
 
@@ -139,6 +143,8 @@ async def save_preferences(payload:DurablePreferences,user:Profile=Depends(curre
     history=[dict(entry,proposal_status='accepted' if equivalent_preferences(DurablePreferences.model_validate(entry['preference_proposal']),payload) else 'superseded') if entry.get('preference_proposal') and not entry.get('proposal_status') else dict(entry) for entry in previous['conversation']]
     history.append({'role':'assistant','content':'Preferenze permanenti aggiornate e confermate dall’utente.'})
     next_intent=dict(previous['intent'])
+    for field in ('min_year','max_year','min_public_rating'):
+        if field not in previous['intent'].get('catalog_filter_overrides',[]) and next_intent.get(field)==getattr(current,field):next_intent[field]=getattr(payload,field)
     from app.discovery.genres import genre_keys
     def blocked_keys(values):return set().union(*(genre_keys(g) for g in values)) if values else set()
     if blocked_keys(payload.blocked_genres)!=blocked_keys(current.blocked_genres):next_intent['override_blocked_genres']=[]
@@ -196,6 +202,11 @@ async def release_chat(request_id:UUID,owner:UUID=Depends(verified_user_id),db:A
     if not get_settings().discovery_chat_operations_enabled:raise HTTPException(503,detail={'code':'chat_migration_required'})
     return await chat_ops.release(db,owner,request_id)
 
+@router.post('/chat/requests/{request_id}/cancel')
+async def cancel_chat(request_id:UUID,payload:ChatRequest,owner:UUID=Depends(verified_user_id),db:AsyncSession=Depends(get_db)):
+    if not get_settings().discovery_chat_operations_enabled:raise HTTPException(503,detail={'code':'chat_migration_required'})
+    return await chat_ops.cancel(db,owner,request_id,payload)
+
 async def _chat_impl(payload,owner,db,lease=None,previous=None):
     preparation_started=perf_counter()
     previous=previous or await store.state(db,owner)
@@ -204,7 +215,8 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None):
         acquired=await db.scalar(text('SELECT pg_try_advisory_xact_lock(hashtextextended(:user,731))'),{'user':str(owner)})
         if not acquired:raise HTTPException(409,detail={'code':'chat_busy','message':'Una richiesta AI è già in corso per questo account. Nessun reinvio automatico.'})
     selected=None;proposed=[]
-    ids=list(dict.fromkeys([*payload.proposed_content_ids,*([payload.selected_content_id] if payload.selected_content_id else [])]))
+    independent=payload.focus=='independent' or bool(__import__('re').match(r'^nuova ricerca\b',payload.message.strip(),__import__('re').I))
+    ids=[] if independent else list(dict.fromkeys([*payload.proposed_content_ids,*([payload.selected_content_id] if payload.selected_content_id else [])]))
     # Context IDs must belong to this user's current candidate snapshot/seen cards.
     permitted=set(previous['candidate_ids'])|set(previous['seen_ids'])
     if any(value not in permitted for value in ids):raise HTTPException(422,detail={'code':'unknown_card_context'})
@@ -214,14 +226,28 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None):
     prefs=await store.preferences(db,owner);vocab=await vocabulary(db)
     from app.discovery.search import initial_context,execute_lookup
     import asyncio
-    replacement=explicit_filter_replacement(payload.message,previous['intent'],vocab)
+    from app.discovery.chat_focus import explicit_search,explicit_duration_refinement,plan
+    model_intent=DiscoveryIntent(category=previous['intent']['category']).model_dump(mode='json') if independent else previous['intent']
+    replacement=explicit_filter_replacement(payload.message,model_intent,vocab) or explicit_search(payload.message,model_intent,vocab)
+    refinement=explicit_duration_refinement(payload.message,model_intent) if not independent and selected is None else None
+    from app.discovery.catalog_filters import chat_filter_operation
+    filter_operation=chat_filter_operation(payload.message,previous['intent'],prefs)
+    focus_operation,focus_question=plan(payload,previous,selected,vocab)
     pending_proposal=any(m.get('preference_proposal') and not m.get('proposal_status') for m in previous['conversation'])
     import re
     decline=pending_proposal and re.fullmatch(r"(?:rifiuto|annulla) (?:questa|la) proposta[.!]?",payload.message.strip(),re.I)
-    if decline:
+    if filter_operation:
+        operation=filter_operation;usage={'provider':'rules','model':'catalog-filters-v1','input_tokens':0,'output_tokens':0};retrieval={}
+    elif focus_operation:
+        operation=focus_operation;usage={'provider':'rules','model':'focus-v1','input_tokens':0,'output_tokens':0};retrieval={}
+    elif decline:
         from app.discovery.contracts import ChatOperation
         operation=ChatOperation(operation='decline_preference',assistant_message='Proposta annullata. I tuoi gusti e la ricerca restano invariati.')
         usage={'provider':'rules','model':'explicit-consent-v1','input_tokens':0,'output_tokens':0};retrieval={}
+    elif refinement:
+        from app.discovery.contracts import ChatOperation
+        operation=ChatOperation(operation='update_intent',assistant_message='Mantengo la ricerca e aggiorno soltanto la durata.',intent=refinement)
+        usage={'provider':'rules','model':'explicit-duration-v1','input_tokens':0,'output_tokens':0};retrieval={}
     elif replacement:
         from app.discovery.contracts import ChatOperation
         operation=ChatOperation(operation='update_intent',assistant_message='Cerco con questi soli criteri.',intent=replacement)
@@ -230,20 +256,22 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None):
     else:
         try:
             async with asyncio.timeout(35):
-                retrieval=await initial_context(db,payload.message,previous['intent'],owner,vocab)
-                saved_refs=next((m.get('catalog_references') for m in reversed(previous['conversation']) if m.get('catalog_references')),[])
+                retrieval=await initial_context(db,payload.message,model_intent,owner,vocab)
+                retrieval['focus']='independent' if independent else payload.focus or 'auto'
+                saved_refs=[] if independent else next((m.get('catalog_references') for m in reversed(previous['conversation']) if m.get('catalog_references')),[])
                 retrieval['previous_references']=saved_refs
                 record=timings.get()
                 if record is not None:record['prepare']=(perf_counter()-preparation_started)*1000
                 if lease:await chat_ops.before_model(db,lease)
-                operation,usage=await converse(payload.message,previous['conversation'],previous['intent'],prefs.model_dump(mode='json'),vocab,selected,proposed,retrieval)
+                operation,usage=await converse(payload.message,[] if independent else previous['conversation'],model_intent,prefs.model_dump(mode='json'),vocab,selected,proposed,retrieval)
                 if operation.operation=='lookup':
                     if operation.lookup.action=='candidates' and not operation.lookup.intent:
                         operation.lookup.intent=operation.intent or DiscoveryIntent.model_validate(previous['intent'])
                     if operation.lookup.intent:await validate_generated_terms(db,operation.lookup.intent)
                     retrieval=await execute_lookup(db,operation.lookup,owner,before_external=db.rollback) if lease else await execute_lookup(db,operation.lookup,owner)
                     if lease:await chat_ops.before_model(db,lease)
-                    operation,second_usage=await converse(payload.message,previous['conversation'],previous['intent'],prefs.model_dump(mode='json'),vocab,selected,proposed,retrieval,False)
+                    retrieval['focus']='independent' if independent else payload.focus or 'auto'
+                    operation,second_usage=await converse(payload.message,[] if independent else previous['conversation'],model_intent,prefs.model_dump(mode='json'),vocab,selected,proposed,retrieval,False)
                     usage={'provider':usage['provider'],'model':usage['model'],'steps':2,'input_tokens':(usage.get('input_tokens') or 0)+(second_usage.get('input_tokens') or 0),'output_tokens':(usage.get('output_tokens') or 0)+(second_usage.get('output_tokens') or 0)}
         except TimeoutError:raise HTTPException(504,detail={'code':'ai_timeout'}) from None
     if lease:await chat_ops.before_apply(db,lease)
@@ -262,7 +290,7 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None):
     pending=next((m.get('constraint_conflict') for m in reversed(previous['conversation']) if m.get('role')=='assistant'),None)
     consent=bool(pending and re.search(r"(?i)^(s[iì]|confermo|va bene|ok)\b",payload.message.strip()))
     from app.discovery.genres import genre_keys,genre_id
-    same_search=replacement is None and parsed.category==previous_intent.category and {genre_id(g) for g in parsed.genres}=={genre_id(g) for g in previous_intent.genres}
+    same_search=(not independent or filter_operation is not None) and replacement is None and parsed.category==previous_intent.category and {genre_id(g) for g in parsed.genres}=={genre_id(g) for g in previous_intent.genres}
     inherited=previous_intent.override_blocked_genres if same_search else []
     granted=[g for g in (pending if consent else []) if any(genre_keys(g)&genre_keys(requested) for requested in parsed.genres)]
     parsed.override_blocked_genres=list(dict.fromkeys([*inherited,*granted]))
@@ -277,7 +305,9 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None):
     history=[dict(entry,proposal_status='superseded') if operation.preference_proposal and entry.get('preference_proposal') and not entry.get('proposal_status') else dict(entry) for entry in previous['conversation']]
     if operation.operation=='decline_preference':
         history=[dict(entry,proposal_status='declined') if entry.get('preference_proposal') and not entry.get('proposal_status') else entry for entry in history]
-    assistant_entry={'role':'assistant','content':assistant}
+    operation_id=str(payload.request_id or uuid4())
+    assistant_entry={'id':operation_id+':assistant','operation_id':operation_id,'role':'assistant','content':assistant}
+    if focus_question:assistant_entry['focus_question']=focus_question
     if conflict:
         changed=False;next_intent=previous['intent']
         assistant_entry={'role':'assistant','content':'Hai escluso sempre '+', '.join(sorted(conflict))+'. Vuoi fare un’eccezione soltanto per questa ricerca?','constraint_conflict':sorted(conflict)}
@@ -287,10 +317,10 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None):
         if proposed:assistant_entry['constraint_conflict']=proposed
     if refs:assistant_entry['catalog_references']=refs[:6]
     if operation.preference_proposal:assistant_entry['preference_proposal']=operation.preference_proposal.model_dump(mode='json')
-    conversation=[*history,{'role':'user','content':redact(payload.message)},assistant_entry]
+    conversation=[*history,{'id':operation_id+':user','operation_id':operation_id,'role':'user','content':redact(payload.message)},assistant_entry]
     updated=await store.update(db,owner,previous,next_intent,conversation,recompute=changed,reset=operation.operation=='more',skip_seen=operation.operation=='more')
     response={'state':store.public_state(updated),'operation':operation.operation,'preference_proposal':operation.preference_proposal.model_dump(mode='json') if operation.preference_proposal else None,
-      'usage':usage,'feed_updated':changed,'assistant_message':assistant}
+      'usage':usage,'feed_updated':changed,'assistant_message':assistant,'request_id':operation_id,'focus_question':focus_question}
     if lease:await chat_ops.complete(db,lease,response)
     with span('commit'):await db.commit()
     return response

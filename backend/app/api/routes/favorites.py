@@ -28,9 +28,13 @@ async def add_favorite(content_id: UUID, user: Profile = Depends(current_user), 
     stmt = insert(Watchlist).values(user_id=user.id, content_id=content_id,watched=consumed).on_conflict_do_nothing(
         constraint="watchlist_user_id_content_id_key"
     )
-    await db.execute(stmt)
+    inserted = (await db.execute(stmt.returning(Watchlist.id))).scalar_one_or_none() is not None
+    from app.discovery import guided
+    if inserted and guided.current_policy().compatibility_version=='compatibility-v2':
+        active=(await db.execute(text("SELECT * FROM discovery_sessions WHERE user_id=:u AND status IN ('ACTIVE','READY') FOR UPDATE"),{'u':user.id})).mappings().all()
+        for row in active:await guided.select_final(db,dict(row),advance_stability=True,history_bootstrap=True)
     await db.commit()
-    return {"ok": True}
+    return {"ok": True, "created": inserted}
 
 
 @router.get("")

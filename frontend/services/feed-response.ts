@@ -3,7 +3,7 @@ export function mergePage<T extends {id:string}>(current:T[],incoming:T[]) {cons
 
 export function sameHardCriteria(a:Partial<DiscoveryIntent>,b:Partial<DiscoveryIntent>){
   const normalize=(value:Partial<DiscoveryIntent>)=>({category:value.category,genres:[...(value.genres??[])].sort(),exclude:[...(value.exclude_genres??[])].sort(),
-    minutes:value.max_minutes??null,minYear:value.min_year??null,maxYear:value.max_year??null,languages:[...(value.languages??[])].sort(),
+    minutes:value.max_minutes??null,minYear:value.min_year??null,maxYear:value.max_year??null,minPublicRating:value.min_public_rating??null,catalogOverrides:[...(value.catalog_filter_overrides??[])].sort(),languages:[...(value.languages??[])].sort(),
     platforms:value.platform_required?[...(value.platform_ids??[])].sort():[],required:!!value.platform_required,
     modes:value.platform_required?[...(value.availability_modes??[])].sort():[],excluded:[...(value.excluded_content_ids??[])].sort(),overrides:[...(value.override_blocked_genres??[])].sort()});
   return JSON.stringify(normalize(a))===JSON.stringify(normalize(b));

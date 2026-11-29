@@ -1,22 +1,48 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),ts=require('typescript');
-function load(file,resolve){const filename=path.resolve(__dirname,'..',file),m=new Module(filename);m.paths=Module._nodeModulePaths(path.dirname(filename));m.require=n=>resolve?.(n)??require(n);m._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,filename);return m.exports;}
-const {premiumMatchFrame,cinematic}=load('services/cinematic-motion.ts');
+function load(file,resolve){const filename=path.resolve(__dirname,'..',file),m=new Module(filename);m.paths=Module._nodeModulePaths(path.dirname(filename));m.require=n=>n==='@/components/Typography'?{Text:'text',TextInput:'input'}:n==='@/components/AnimatedTypography'?{AnimatedText:'text'}:resolve?.(n)??require(n);m._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,filename);return m.exports;}
+const {premiumMatchFrame,alignmentCandidateFrame,alignmentLanding,cinematic}=load('services/cinematic-motion.ts');
 const guided=load('services/guided-state.ts'),presentation=load('services/match-presentation.ts',n=>n==='./guided-state'?guided:undefined);
 
-test('premium reveal orders darkness, announcement, visible 3D turn and a single diagonal sweep on the shared timeline with a 3000ms playback',()=>{
- assert.equal(cinematic.reveal,1750);assert.equal(cinematic.revealDuration,3000);
+test('continuing exploration dismisses only this account/session result across reload',async()=>{
+ const data=new Map(),storage={getItem:async k=>data.get(k)??null,setItem:async(k,v)=>data.set(k,v)};
+ const session={id:'TEST_SESSION',feed_revision:2};
+ assert.equal(await presentation.matchWasDismissed(storage,'TEST_A',session),false);
+ await presentation.dismissMatch(storage,'TEST_A',session);
+ assert.equal(await presentation.matchWasDismissed(storage,'TEST_A',{...session}),true);
+ assert.equal(await presentation.matchWasDismissed(storage,'TEST_B',session),false);
+ assert.equal(await presentation.matchWasDismissed(storage,'TEST_A',{...session,id:'NEW_SEARCH'}),false);
+ assert.equal(await presentation.matchWasDismissed(storage,'TEST_A',{...session,feed_revision:3}),false);
+ assert.equal(data.size,1);
+});
+
+test('Perfect Alignment preserves the storyboard clock with a slower 3000ms playback',()=>{
+ assert.equal(cinematic.reveal,1800);assert.equal(cinematic.revealDuration,3000);
  const first=premiumMatchFrame(0);assert.equal(first.announcement,0);assert.equal(first.poster,0);assert.equal(first.sheen,0);
- assert.equal(premiumMatchFrame(150).dark,1);assert(premiumMatchFrame(380).announcement===1);assert(premiumMatchFrame(300).glow>.1);
- assert(premiumMatchFrame(680).rotation>=67);assert(premiumMatchFrame(900).poster>0);assert(premiumMatchFrame(1000).morph>.9);
- assert(premiumMatchFrame(1320).sheen>.6);assert.equal(premiumMatchFrame(1100).sheen,0);assert.equal(premiumMatchFrame(1510).sheen,0);
- const end=premiumMatchFrame(1750);assert.equal(end.rotation,0);assert.equal(end.morph,1);assert.equal(end.poster,1);assert.equal(end.glow,0);
- for(let ms=0;ms<=1800;ms+=5){const f=premiumMatchFrame(ms);assert(Object.values(f).every(Number.isFinite));assert(f.rotation>=-8&&f.rotation<=68);assert(f.glow>=0&&f.glow<=.32);assert(f.sheen>=0&&f.sheen<=.62);}
+ assert.equal(premiumMatchFrame(180).dark,1);assert.equal(premiumMatchFrame(180).convergence,0);assert.equal(premiumMatchFrame(450).convergence,1);
+ assert.equal(premiumMatchFrame(450).others,1);assert.equal(premiumMatchFrame(700).others,0);assert.equal(premiumMatchFrame(700).obsidian,1);
+ assert.equal(premiumMatchFrame(600).rotation,0);assert.equal(premiumMatchFrame(900).rotation,90);assert.equal(premiumMatchFrame(1200).rotation,180);assert(premiumMatchFrame(750).rotation<30);assert(premiumMatchFrame(1050).rotation>150);
+ assert(premiumMatchFrame(1310).sheen>.3);assert.equal(premiumMatchFrame(1100).sheen,0);assert.equal(premiumMatchFrame(1420).sheen,0);
+ assert.equal(premiumMatchFrame(1350).announcement,0);assert.equal(premiumMatchFrame(1600).announcement,1);assert.equal(premiumMatchFrame(1600).caption,0);
+ const end=premiumMatchFrame(1800);assert.equal(end.rotation,180);assert.equal(end.morph,1);assert.equal(end.poster,1);assert.equal(end.glow,0);assert.equal(end.caption,1);
+ for(let ms=0;ms<=2000;ms+=5){const f=premiumMatchFrame(ms);assert(Object.values(f).every(Number.isFinite));assert(f.rotation>=0&&f.rotation<=180);assert(f.glow>=0&&f.glow<=.28);assert(f.sheen>=0&&f.sheen<=.32);assert.equal(f.rotation-f.backRotation,180);}
+});
+
+test('only supplied secondary posters converge symmetrically and disappear before the flip',()=>{
+ const left=alignmentCandidateFrame(0,-1,240),right=alignmentCandidateFrame(0,1,240);assert.equal(left.x,-right.x);assert.equal(left.rotationZ,-right.rotationZ);
+ for(const side of [-1,1]){const aligned=alignmentCandidateFrame(450,side,240);assert.equal(Math.abs(aligned.x),0);assert.equal(aligned.scale,1);assert.equal(Math.abs(aligned.rotationY),0);assert.equal(alignmentCandidateFrame(700,side,240).opacity,0);assert.equal(alignmentCandidateFrame(0,side,240,true).opacity,0);}
 });
 test('reduced motion is a settled result without glow, rotation or reflective movement',()=>{
- assert.deepEqual(premiumMatchFrame(0,true),premiumMatchFrame(1750,true));assert.equal(premiumMatchFrame(0,true).rotation,0);assert.equal(premiumMatchFrame(0,true).glow,0);assert.equal(premiumMatchFrame(0,true).sheen,0);
+ assert.deepEqual(premiumMatchFrame(0,true),premiumMatchFrame(1750,true));assert.equal(premiumMatchFrame(0,true).backRotation,0);assert.equal(premiumMatchFrame(0,true).glow,0);assert.equal(premiumMatchFrame(0,true).sheen,0);
+});
+
+test('final landing ends at the measured result poster and ignores offscreen or unavailable geometry',()=>{
+ const center={x:195,y:400},target={x:84,y:170,width:222,height:333},viewport={width:390,height:844};
+ assert.deepEqual(alignmentLanding(0,246,center,target,viewport),{x:0,y:-0,scale:1});
+ const end=alignmentLanding(1,246,center,target,viewport);assert.equal(center.x+end.x,target.x+target.width/2);assert.equal(center.y+end.y,target.y+target.height/2);assert.equal(246*end.scale,target.width);
+ for(const bad of [undefined,{...target,y:-1},{...target,y:800},{...target,width:0}])assert.deepEqual(alignmentLanding(1,246,center,bad,viewport),{x:0,y:0,scale:1});
 });
 test('only the existing confirmed current READY result can trigger the presentation, never pending counts or CHOSEN',()=>{
- const session={id:'TEST_ONLY',status:'READY',feed_revision:8,result_kind:'adaptive',readiness:{ready:true},chosen_content_id:null,final_items:[{id:'REAL_CONTRACT_TEST_ONLY'}]},before=JSON.stringify(session);
+ const session={id:'TEST_ONLY',status:'READY',presentable:true,feed_revision:8,result_kind:'adaptive',readiness:{ready:true},chosen_content_id:null,final_items:[{id:'REAL_CONTRACT_TEST_ONLY'}]},before=JSON.stringify(session);
  assert(presentation.canPresentMatch(session,8));
  for(const change of [{status:'ACTIVE'},{status:'CHOSEN'},{status:'SUPERSEDED'},{result_kind:'exploratory'},{chosen_content_id:'EXISTING'},{readiness:{ready:false}},{final_items:[]}])assert.equal(presentation.canPresentMatch({...session,...change},8),false);
  assert.equal(presentation.canPresentMatch(session,9),false);assert.equal(presentation.canPresentMatch(undefined,8),false);assert.equal(JSON.stringify(session),before);

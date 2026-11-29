@@ -1,5 +1,6 @@
+import {Text} from '@/components/Typography';
 import {useEffect,useRef,type ReactNode} from 'react';
-import {Pressable,Text} from 'react-native';
+import {Pressable} from 'react-native';
 import Animated,{useSharedValue,useAnimatedStyle,withTiming,withSpring,withSequence,interpolateColor,cancelAnimation,LinearTransition} from 'react-native-reanimated';
 import {Check} from 'lucide-react-native';
 import {useIsFocused} from '@react-navigation/native';

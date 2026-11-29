@@ -1,0 +1,75 @@
+{
+  "branch": "codex/gaas-motion-consolidation-2026-11-26",
+  "head": "e1687f6cf6cdc0ff27923bbce17da766f9e40b20",
+  "source_sha256": {
+    "backend/app/discovery/curation.py": "27557d01a888705677b653198c9f3e1c728c34fd3dc7626429451243b56516e7",
+    "backend/app/api/routes/discovery.py": "9b20707228dab3181b648eca6f95e40a1f465d61a7a24428d551fddcbec1a24b",
+    "frontend/components/ContentDetails.tsx": "1b69dc85ebd5d419320d52c5ac4fddf3432298de126bcf40bd1eb27357cf0d06",
+    "frontend/components/DiscoverCard.tsx": "6760e1c16f63c921f49e0f111773f796010839e3ae0ba0917edef8566df56014",
+    "frontend/components/CinematicMotion.tsx": "21895e6338c2d726be85ed62a4b6c1f0fe0706e21b8efbeb3e42cfb6c5ce16e9",
+    "frontend/components/DecisionActions.tsx": "d87a17bb89cd256e420e031ed466ca6742add0938eb1c393b27f48fda7fe2df0",
+    "frontend/components/DiscoveryChat.tsx": "cace2365387b69dbc921bfbe92f82e07eb69821b96e1e0c1cc5c3e5be03d683f",
+    "frontend/components/ForYouPage.tsx": "758c00efa304e8e6d3859880b98e1cf7fce314c7ace21fd98d3da17f55a41ec0",
+    "frontend/components/MobileUI.tsx": "27d5be1c213d75a14775f623cd4da473857a210a601b6e24591d7aa3112f6791",
+    "frontend/components/VaultCollection.tsx": "34bc2d5a6aa3e52a79b151c75d4ceeb2eef165e9784efe03649153bfec4986f5",
+    "frontend/components/SwipeDeck.tsx": "ab2ee8769f9c35e0fc9b527334c6c859a21d93f6a506f7cae5ab5bc0ac8fada1",
+    "frontend/components/PremiumMatchReveal.tsx": "ee6c993e61e3cb455c44d96bb37fbb75bbfb27eb6dffab31592bc80ec34e8ceb",
+    "frontend/components/MatchCinema.tsx": "8b528810e2a658e97c5f901836a3a939e3f9fc086d7f261f77d08f5101d165ae",
+    "frontend/components/useMatchPoster.ts": "d40c4b41d9f642fe786d7875500d786b49aa302a52b74884d7e879c887ae1da4",
+    "frontend/app/tabs/feed.tsx": "348c3cf945f6d9711162a85818918f08cfc92f753f965159f9963b8ffed5b799",
+    "frontend/app/tabs/search.tsx": "23b414468ec25c3046dd8d67bec5cab9571595174aeee7a066a72c5379a45333",
+    "frontend/services/poster-source.ts": "fe60416075d0bade983d3438a39bb8a7d22ef04b58eec1988153dca12a6c446d",
+    "frontend/services/detail-motion.ts": "b44813d787905383d6ea079aa507484db7701b7c7b166d1c94a056820eb7cd70",
+    "frontend/services/confirmed-rating.ts": "b47e8e59b9e5f5dd0886ece8bf3fb12c4956652386b9c012fba30e9cbd4d3efd",
+    "frontend/services/cinematic-motion.ts": "c46ef24b68833190c797fbbeed55f3ac4aa5c4f620f294926f884906b9125051",
+    "frontend/services/for-you-reasons.ts": "1949954fdbe8a9a887afab51328d2000686495cbb52c9b8ebf6bda2b35c22e2e",
+    "frontend/config/catalog-images.ts": "4fc4560cc5f1ad814a171867e066460368728798cef2e81038645cb100b430d4",
+    "frontend/types/content.ts": "2cf8ccb8caf0effb95aeb05b381003c88d6a98e904ad28ca3b9af0ac7d4ae874"
+  },
+  "tests": {
+    "backend": 225,
+    "frontend": 212,
+    "typescript": "passed"
+  },
+  "bundle": {
+    "before": {
+      "bytes": 3842352,
+      "gzip_bytes": 738141
+    },
+    "after": {
+      "bytes": 3858831,
+      "gzip_bytes": 742338
+    },
+    "delta_bytes": 16479,
+    "delta_gzip_bytes": 4197
+  },
+  "served": {
+    "desktop": {
+      "export": "cinematic-content-web-r4-20261127",
+      "html_http": 200,
+      "javascript_http": 200,
+      "javascript_sha256": "9c7c47f1462f6c92ff23d74af8ca0ba7b0166fd777bea94f73d68f13c1702ed2",
+      "served_matches_export": true,
+      "api_target_verified": true
+    },
+    "phone": {
+      "export": "cinematic-content-phone-r4-20261127",
+      "html_http": 200,
+      "javascript_http": 200,
+      "javascript_sha256": "f0ceb389c8888d1ae875f0bc77a913ed9210d8d6a9e20fa2d3c5502db7242bf7",
+      "served_matches_export": true,
+      "api_target_verified": true,
+      "tls_certificate_and_hostname_verified": true
+    },
+    "database_health": {
+      "http": 200,
+      "ok": true
+    }
+  },
+  "ui": {
+    "observed_authenticated_export": "cinematic-content-web-r2-20261127",
+    "final_authenticated_recheck": "blocked_by_automatic_browser_usage_limit",
+    "fixtures": "observed; no real application writes",
+    "physical_iphone": "not_verified"
+  }
+}

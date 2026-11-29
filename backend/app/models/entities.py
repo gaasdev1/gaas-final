@@ -171,6 +171,7 @@ class UserPreference(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), unique=True, index=True)
     preferred_types: Mapped[list[str] | None] = mapped_column(ARRAY(String))
     genre_weights: Mapped[dict | None] = mapped_column(JSONB, default=dict)
+    discovery_settings: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default='{}')
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     @property

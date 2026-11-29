@@ -4,6 +4,7 @@ No certificate installation, firewall change, public tunnel, access logs or cred
 import argparse,ssl,tempfile,ipaddress,json,posixpath
 from urllib.parse import urlsplit,unquote
 from pathlib import Path
+from preview_assets import PreviewStaticHandler
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from datetime import datetime,timedelta,timezone
 import httpx
@@ -11,6 +12,14 @@ from cryptography import x509
 from cryptography.x509.oid import NameOID
 from cryptography.hazmat.primitives import hashes,serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+
+API_ROOTS={'profile','discovery','swipes','sessions','favorites','interaction','onboarding','health'}
+AUTH_PATHS={'/auth/login','/auth/register','/auth/token','/auth/refresh','/auth/logout',
+            '/auth/user','/auth/recover','/auth/password'}
+
+def allowed_api_path(request_path,path):
+ return (request_path.startswith('/api/') and not any(ord(c)<32 for c in path)
+         and (path.lstrip('/').split('/')[0] in API_ROOTS or path in AUTH_PATHS))
 
 def main():
  parser=argparse.ArgumentParser();parser.add_argument('--host',required=True);parser.add_argument('--port',type=int,default=8443);parser.add_argument('--directory',required=True);args=parser.parse_args()
@@ -25,7 +34,7 @@ def main():
   (folder/'key.pem').write_bytes(key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.NoEncryption()))
   public=cert.public_bytes(serialization.Encoding.PEM);(folder/'cert.pem').write_bytes(public)
   Path(__file__).with_name('gaas-phone-local-cert.pem').write_bytes(public)
-  class Handler(SimpleHTTPRequestHandler):
+  class Handler(PreviewStaticHandler):
    def __init__(self,*a,**kw):super().__init__(*a,directory=str(build),**kw)
    def log_message(self,*a):pass
    def list_directory(self,path):self.send_error(404);return None
@@ -39,9 +48,7 @@ def main():
    def do_OPTIONS(self):return self.forward_api()
    def forward_api(self):
     url=urlsplit(self.path);path=posixpath.normpath(unquote(url.path.removeprefix('/api')))
-    root=path.lstrip('/').split('/')[0]
-    allowed={'profile','discovery','swipes','sessions','favorites','interaction','onboarding','health'}
-    if not url.path.startswith('/api/') or any(ord(c)<32 for c in path) or (root not in allowed and path not in ['/auth/login','/auth/token','/auth/refresh','/auth/logout']):return self.send_error(404)
+    if not allowed_api_path(url.path,path):return self.send_error(404)
     if url.query:path+='?'+url.query
     try:length=int(self.headers.get('Content-Length','0'))
     except ValueError:return self.send_error(400)

@@ -111,5 +111,17 @@ class AuthFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.json()['id'], str(USER_ID))
         verify.assert_awaited_once_with('TEST_ONLY_RECOVERY')
 
+    async def test_native_recovery_uses_only_configured_callback_and_missing_config_does_not_send_email(self):
+        from app.config.settings import get_settings
+        settings=get_settings().model_copy(update={'auth_native_redirect_url':'gaas://auth/callback'})
+        with patch('app.api.routes.auth.get_settings',return_value=settings),patch('app.auth.supabase.get_settings',return_value=settings),patch('app.api.routes.auth.supabase_request',AsyncMock(return_value={})) as upstream:
+            response=await self.client.post('/auth/recover',json={'email':'test@example.com'},headers={'X-GAAS-Client':'ios'})
+        self.assertEqual(response.status_code,200)
+        self.assertIn('redirect_to=gaas%3A%2F%2Fauth%2Fcallback',upstream.call_args.args[1])
+        settings=settings.model_copy(update={'auth_native_redirect_url':None})
+        with patch('app.auth.supabase.get_settings',return_value=settings),patch('app.api.routes.auth.supabase_request',AsyncMock()) as upstream:
+            response=await self.client.post('/auth/recover',json={'email':'test@example.com'},headers={'X-GAAS-Client':'ios'})
+        self.assertEqual(response.status_code,503);upstream.assert_not_awaited()
+
 
 if __name__ == '__main__': unittest.main()

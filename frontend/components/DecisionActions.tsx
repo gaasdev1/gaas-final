@@ -1,10 +1,11 @@
+import {Text} from '@/components/Typography';
 import Animated,{useAnimatedStyle,interpolateColor} from 'react-native-reanimated';
-import {useCinematicMotion} from './CinematicMotion';
+import {ConsumptionMotionTarget,useCinematicMotion} from './CinematicMotion';
 import {useReducedMotion} from './Motion';
 import {MotionPressable} from './Motion';
 import {useState,type ReactNode} from 'react';
-import {View,Text,Pressable,Platform} from 'react-native';
-import {X,Heart,Bookmark,Eye} from 'lucide-react-native';
+import {View,Pressable,Platform} from 'react-native';
+import {X,Heart,Bookmark,Eye,ThumbsUp,ThumbsDown} from 'lucide-react-native';
 import {visual as v} from '@/config/visual';
 function Action({label,hint,disabled,onPress,children,size=52,background=v.colors.surface,direction}:{direction?:'left'|'right';label:string;hint:string;disabled:boolean;onPress:()=>void;children:ReactNode;size?:number;background?:string}){
  const motion=useCinematicMotion(),reduced=useReducedMotion();
@@ -16,5 +17,5 @@ export function DecisionActions({disabled,onDiscard,onInterest,onSave,onWatched,
  <Action direction="left" label="Scarta per questa ricerca" hint="Scarta" disabled={disabled} onPress={onDiscard} size={54} background={v.colors.surface}><X size={25} color={v.colors.discard}/></Action>
  <Action direction="right" label="Mi interessa guardarlo" hint="Mi interessa" disabled={disabled} onPress={onInterest} size={64} background={v.colors.accent}><Heart size={27} color={v.colors.onAccent}/></Action>
  <Action label="Salva nel Vault" hint="Salva nel Vault" disabled={disabled} onPress={onSave}><Bookmark size={22} color={saved?v.colors.accent:v.colors.text} fill={saved?v.colors.accent:'none'}/></Action>
- <Action label="Già visto: esprimi un giudizio" hint="Già visto" disabled={disabled} onPress={onWatched}><Eye size={22} color={v.colors.text}/></Action>
+ <Action label="Già visto: esprimi un giudizio" hint="Già visto" disabled={disabled} onPress={onWatched}><ConsumptionMotionTarget><Eye size={22} color={v.colors.text}/></ConsumptionMotionTarget></Action>
  </View></View>;}

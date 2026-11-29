@@ -1,5 +1,6 @@
+import {Text} from '@/components/Typography';
 import {useEffect,useRef,useState} from 'react';
-import {View,Text,Pressable,useWindowDimensions,type LayoutRectangle} from 'react-native';
+import {View,Pressable,useWindowDimensions,type LayoutRectangle} from 'react-native';
 import Animated,{useSharedValue,useAnimatedStyle,withSpring,cancelAnimation} from 'react-native-reanimated';
 import {visual as v} from '@/config/visual';
 import {motion} from '@/config/motion';

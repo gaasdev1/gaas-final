@@ -1,6 +1,7 @@
+import {Text} from '@/components/Typography';
 import {syncSummary,decisionCopy} from '@/services/sync-copy';
 import {useState,type ReactNode} from 'react';
-import {Text,View,Pressable} from 'react-native';
+import {View,Pressable} from 'react-native';
 import {CircleAlert} from 'lucide-react-native';
 import {visual as v} from '@/config/visual';
 import {decisionQueue,useDecisionQueue} from '@/services/decision-sync';

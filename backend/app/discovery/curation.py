@@ -1,41 +1,64 @@
-"""Stable, catalogue-backed selections. No invented collaborative signal."""
+"""Per te only: deterministic 10 personal / 5 popular, six-hour windows.
+No changes to Match rank/readiness, no writes, no synthetic social signals.
+"""
 from sqlalchemy import text
-from datetime import date,timedelta
+from datetime import datetime,timezone,timedelta
 from app.discovery import store
 from app.discovery.signals import effective_declared,derived_weights
 from app.discovery.contracts import DiscoveryIntent
-from app.discovery.catalog import catalog_cards
+from app.discovery.catalog import catalog_cards,ranking_cards
 from app.discovery.ranking import hard_match
-from app.discovery.adaptive import rank,features
+from app.discovery.adaptive import rank
 from app.config.settings import get_settings
+WINDOW_SECONDS=6*60*60
 
-async def for_you(db,user):
+def mix_selection(ranked,window):
+    # Rotate a bounded, high-ranked pool, not the complete catalogue.
+    def rotate(pool,cap,step):
+        top=pool[:cap]
+        if not top:return []
+        start=(window*step)%len(top)
+        return top[start:]+top[:start]
+    personal=rotate(ranked,30,10)
+    popular=rotate(sorted([c for c in ranked if (c.get('popularity') or 0)>0],key=lambda c:(-c['popularity'],-c['affinity']['score'],str(c['id']))),20,5)
+    chosen=[];used=set()
+    for slot in range(15):
+        group='popular' if slot%3==2 else 'personalized'
+        pool=popular if group=='popular' else personal
+        candidate=next((c for c in pool if c['id'] not in used),None)
+        if candidate is None:
+            candidate=next((c for c in ranked if c['id'] not in used),None);group='personalized'
+        if candidate is None:break
+        supported=any(p['value']>0 and (p['source'] in ('declared','watched','direct_interest') or p['source'].startswith('session_')) for p in candidate['affinity']['contributions'])
+        if group=='popular':label='Popolare nel catalogo'
+        elif supported:label='Vicino ai tuoi gusti'
+        else:group='catalog';label='Da esplorare nel catalogo'
+        chosen.append({**candidate,'selection_group':group,'selection_label':label});used.add(candidate['id'])
+    return chosen
+
+async def for_you(db,user,category=None,now=None):
     prefs,_=effective_declared(await store.preferences(db,user))
-    intent=store.effective_intent(DiscoveryIntent(category=prefs.categories[0]),prefs)
+    intent=store.effective_intent(DiscoveryIntent(category=category or prefs.categories[0]),prefs)
     s=get_settings()
-    cards=[]
-    for category in prefs.categories:
-        scoped=intent.model_copy(update={'category':category})
-        cards.extend(c for _,c in await catalog_cards(db,intent=scoped) if c.get('image_url') and hard_match(c,scoped,s.discovery_region,s.discovery_availability_max_days))
+    cards=[c for c in await ranking_cards(db,intent=intent) if c.get('image_url') and hard_match(c,intent,s.discovery_region,s.discovery_availability_max_days)]
     from app.discovery.consumption import consumed_sql
-    from app.discovery.store import capabilities
-    guided_ready=(await capabilities(db))['guided_ready'];excluded=consumed_sql(guided_ready)
+    guided_ready=(await store.capabilities(db))['guided_ready'];excluded=consumed_sql(guided_ready)
     if guided_ready:excluded+=" UNION SELECT d.content_id FROM discovery_session_decisions d JOIN discovery_sessions s ON s.id=d.session_id AND s.user_id=d.user_id JOIN discovery_states current_search ON current_search.user_id=s.user_id AND current_search.feed_revision=s.feed_revision WHERE d.user_id=:user AND d.decision_kind='not_now' AND s.status IN ('ACTIVE','READY')"
     consumed=set(map(str,(await db.scalars(text(excluded),{'user':user})).all()))
-    ranked=[c for c in rank(cards,prefs,await derived_weights(db,user),intent,[],str(user)) if c['id'] not in consumed]
-    chosen=[]
-    def pick(pool,label):
-        candidate=next((c for c in pool if c['id'] not in {i['id'] for i in chosen}),None)
-        if candidate:chosen.append({**candidate,'selection_label':label})
-    personal=bool(ranked and any(p['source'] in ('declared','watched') and p['value']>0 for p in ranked[0]['affinity']['contributions']))
-    pick(ranked,'Vicino ai tuoi gusti' if personal else 'Dal catalogo')
-    lead=features(chosen[0])['genres'] if chosen else set()
-    pick([c for c in ranked if features(c)['genres'] and not features(c)['genres']&lead],'Da esplorare')
-    # Release date and popularity are real catalogue metadata, not social proof.
-    recent=[c for c in ranked if (c.get('release_date') or '')>=(date.today()-timedelta(days=365)).isoformat()]
-    pick(sorted(recent,key=lambda c:c.get('release_date') or '',reverse=True),'Uscita nell’ultimo anno')
-    pick(sorted([c for c in ranked if (c.get('popularity') or 0)>0],key=lambda c:c.get('popularity') or 0,reverse=True),'Popolare nel catalogo')
-    for c in ranked:
-        if len(chosen)>=5:break
-        pick([c],'Un’altra possibilità')
-    return {'version':'curation-v1','items':chosen}
+    # Independent interest axis: current owned search, never a watched-like or a stored preference.
+    interests=[]
+    if guided_ready:
+        interests=[dict(r) for r in (await db.execute(text("""SELECT d.content_id,d.decision_kind FROM discovery_session_decisions d
+          JOIN discovery_sessions s ON s.id=d.session_id AND s.user_id=d.user_id
+          JOIN discovery_states ds ON ds.user_id=s.user_id AND ds.feed_revision=s.feed_revision
+          WHERE d.user_id=:user AND s.category=:category AND s.status IN ('ACTIVE','READY','CHOSEN')
+          AND d.decision_kind IN ('interested','superlike') ORDER BY d.content_id"""),{'user':user,'category':intent.category})).mappings() if str(r['content_id']) not in consumed]
+    ranked=[c for c in rank(cards,prefs,await derived_weights(db,user),intent,interests,str(user)) if c['id'] not in consumed]
+    instant=now or datetime.now(timezone.utc);window=int(instant.timestamp())//WINDOW_SECONDS
+    selection=mix_selection(ranked,window)
+    # Hydrate only the final cards; the same formula, order and six-hour window.
+    # A read-only repeatable-read caller can compare both implementations exactly.
+    from uuid import UUID
+    rich={c['id']:c for _,c in await catalog_cards(db,ids=[UUID(c['id']) for c in selection],intent=intent)}
+    items=[{**rich[c['id']],**{k:c[k] for k in ('affinity','selection_group','selection_label')}} for c in selection if c['id'] in rich]
+    return {'version':'curation-v2-mix-6h','category':intent.category,'refresh_after':datetime.fromtimestamp((window+1)*WINDOW_SECONDS,timezone.utc).isoformat(),'items':items}

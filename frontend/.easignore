@@ -1,0 +1,14 @@
+node_modules
+build
+.expo
+.env
+.env.*
+!/.env.example
+tests
+docs
+*.log
+*.pem
+*.key
+*.p8
+*.p12
+*.mobileprovision

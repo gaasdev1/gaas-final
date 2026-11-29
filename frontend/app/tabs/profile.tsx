@@ -1,3 +1,4 @@
+import {Text} from '@/components/Typography';
 import {uniqueGenres} from '@/services/genres';
 import {resultAvailable} from '@/services/guided-state';
 import type {GuidedSession} from '@/services/guided';
@@ -8,9 +9,9 @@ import {TasteIdentity} from '@/components/TasteIdentity';
 import {ProfileActivity} from '@/components/ProfileActivity';
 import {platformName} from '@/config/platforms';
 import {useIsFocused} from '@react-navigation/native';
-import {useCallback,useState} from 'react';
-import {Pressable,Text,View,useWindowDimensions} from 'react-native';
-import {useFocusEffect,router} from 'expo-router';
+import {useState} from 'react';
+import {Pressable,View,useWindowDimensions} from 'react-native';
+import {router} from 'expo-router';
 import {useQuery} from '@tanstack/react-query';
 import {Settings,User,MonitorPlay,ShieldCheck,Eye,LogOut,Info,Pencil} from 'lucide-react-native';
 import {api,authSession} from '@/services/api';
@@ -26,7 +27,6 @@ function Genres({values,empty,tone='neutral'}:{values:string[];empty:string;tone
 function ProfileContent(){
  const focused=useIsFocused(),auth=useAuthState(),owner=auth.profile?.id;const [panel,setPanel]=useState<Panel>();
  const query=useQuery({queryKey:['profile-summary',owner],queryFn:async({signal})=>(await api.get<ProfileSummary>('/profile/taste',{signal})).data,enabled:!!owner&&focused});
- useFocusEffect(useCallback(()=>{void query.refetch();},[owner]));
  const data=query.data,prefs=data?.declared_preferences;
  const result=useQuery({queryKey:['profile-proposals',owner,data?.search?.feed_revision],enabled:!!owner&&focused&&!!data?.search,staleTime:15000,queryFn:async({signal})=>(await api.get<GuidedSession>('/sessions/active',{params:{category:data?.search?.intent.category},signal})).data});
  const name=auth.profile?.username??'Il tuo account';

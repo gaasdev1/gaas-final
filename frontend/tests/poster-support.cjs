@@ -1,0 +1,4 @@
+// Load the actual pure image/caption helpers without native modules or network.
+const fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),ts=require('typescript');
+function load(file){const name=path.resolve(__dirname,'..',file),m=new Module(name);m.filename=name;m.paths=Module._nodeModulePaths(path.dirname(name));const base=m.require.bind(m);m.require=n=>n==='react-native'?{PixelRatio:{get:()=>1},Image:{prefetch:async()=>true}}:n==='@/config/catalog-images'?load('config/catalog-images.ts'):n==='./genres'?load('services/genres.ts'):base(n.startsWith('.')?path.resolve(path.dirname(name),n):n);m._compile(ts.transpileModule(fs.readFileSync(name,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText,name);return m.exports;}
+module.exports={...load('services/poster-source.ts'),...load('services/for-you-reasons.ts')};

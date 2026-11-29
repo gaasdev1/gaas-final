@@ -1,4 +1,155 @@
-# GAAS — stato al 26 novembre 2026
+# GAAS — stato al 29 novembre 2026
+
+## Filtri e presentazione Match — ultimo aggiornamento
+
+Anno e voto pubblico condivisi fra Filtri, onboarding, Profilo e Chat; applicazione
+esplicita, vincoli rispettati dalle tre proposte reali e nessun salvataggio permanente
+automatico. Affinità descritta con etichette e indice nei dettagli. Corretto il
+ritorno ripetuto al Match senza introdurre soglia85 o crescita artificiale dei punti.
+249 test frontend, TypeScript e32 controlli backend finali superati. Prova fisica
+iPhone ancora aperta; criteri beta A–F `[█░░░░░]` 1/6 (B), invariati.
+[Esiti, mappa, screenshot e limiti](progress/GAAS-filtri-match-etichette-2026-11-29.md).
+
+## Attese — ultimo consolidamento mirato
+
+Scelta READY:19→9 query nel confronto equivalente isolato; nuovo campione
+reale9 query/2.17s client, scelta e indice recuperati dopo ricarica. Recupero
+sessione6→4 query, refinement ereditato16→15; Profilo mantiene5 query ma un
+solo commit/acquisizione durante il bootstrap. Algoritmo/pesi/grafica invariati,
+compatibility-v2 effettivamente attiva.53 regressioni+3 test mirati e TypeScript
+passati. Nessun push/deploy/migrazione; ricevute758 e preferenze conservate.
+Target remoto1s ancora aperto; riapertura web n5 mediana1.416s/p951.852s,
+non prova iPhone o pilot. Criteri beta A–F restano1/6 chiuso (B).
+[Confronti equivalenti, fasi e limiti](progress/GAAS-attese-misurate-2026-11-28.md).
+
+## Compatibilità e preparazione beta — ultimo aggiornamento del 28 novembre
+
+Nuovo percorso web reale chiuso: chiarimento Chat105min con criteri conservati,
+READY su10 evidenze già confermate, reveal con locandina caricata, scelta
+esplicita e recupero dopo ricarica senza replay. Un salvataggio Vault reale
+verificato. Ricevute758 conservate, scelte9→10, zero duplicati, preferenze
+permanenti invariate. Nessun nuovo Like per forzare il risultato.
+
+compatibility-v2 attivo esplicitamente nel runner locale; default/template
+legacy, nessuna modifica ai .env reali. Indice91.2 coerente con contributi
+persistiti; non è una probabilità né prova di precisione umana. Frontend245
+test e TypeScript; suite ampia backend306 prima dell'ultima ottimizzazione,
+poi23 proprietà e29 regressioni transazionali ricontrollate. Build web e
+telefono servite corrispondono agli export, DB TLS verificato e health ok.
+
+Confronto CPU sintetico10k candidati/1k evidenze: mediana19233→6029ms,
+n9 per versione, output identico nel confronto500 titoli; crescita ancora
+costosa. Scelta reale6461ms client,20 query: target prestazionale non superato.
+Export JavaScript iOS Hermes riuscito, nessuna IPA/TestFlight/installazione.
+Mancano account Apple/EAS, hosting HTTPS, verifica fisica finale e secondo account.
+
+Mappa beta A–F: **[■□□□□□]1/6 verificato (B);5 parziali o bloccati**.
+È una barra dei criteri di accettazione, non una percentuale dell'app.
+[Rapporto unico, formula, percorso reale, misure, file e rollback](progress/GAAS-beta-distribuzione-2026-11-28.md).
+
+## Chiusura reale e attese — aggiornamento successivo del 28 novembre
+
+Nuovo percorso **non chiuso**: 10 Like reali confermati e riletti, ma leader
+«Aprile» con supporto massimo possibile zero nei 37 candidati filtrati.
+Nessun READY o scelta forzati. Candidate-support-v2 elimina il veto delle
+alternative deboli soltanto quando il leader originale è sostenuto; soglie
+e ranking invariati. Recupero Chat FAILED provato realmente con nuovo invio
+esplicito. Nove scelte storiche e preferenze conservate.
+
+Per te ottimizzato con proiezione di ranking e dettagli dei soli 15 selezionati,
+snapshot in sola lettura; payload prima/dopo identico. Confronto del servizio
+remoto, n=4 caldo/braccio: Film mediana3505→1011ms, Serie1676→695ms;
+non include Auth o rendering iPhone. Il collaudo fisico segnala ancora attesa
+Profilo/Per te/categoria e poster mancanti; beneficio fisico dopo il riavvio
+ancora da verificare. 271 test backend,237frontend e TypeScript superati.
+Progresso del solo nuovo percorso reale: **[■■■□□□]3/6**, nessuna percentuale beta.
+[Rapporto, controesempio, file, misure e limiti](progress/GAAS-chiusura-percorso-2026-11-28.md).
+
+## Supporto delle proposte e tempo al Match
+
+Policy `candidate-support-v1` integrata e attiva, rollback `dimensions-v2`.
+16 casi sintetici held-out conformi agli esiti fissati, zero READY nei controlli
+negativi; ranking conservato. 257 test backend isolati, 226 frontend e TypeScript
+passati. Export r2 PC/telefono realmente serviti e verificati per hash, TLS DB
+obbligatorio, health ok. Un Like reale: feedback 51 ms, ricevuta unica dopo circa
+3,8 s; preferenze e nove scelte storiche preservate. Corretto il chiarimento
+che ripartiva da criteri puliti: durata temporanea ed evidenza ora conservate.
+Restano aperti latenza remota, nuovo Match/scelta reale e Safari fisico:
+nessuna dichiarazione di risoluzione universale o soddisfazione umana.
+[Formula, mappa, fonti, campioni e rollback](progress/GAAS-readiness-soluzione-2026-11-28.md).
+
+## Pulizia visiva — implementata, collaudo autenticato finale aperto
+
+Badge informativi nel Vault, traguardi con criterio diretto, indicatori di
+sequenza Per te, alternative Match compatte e riferimento Chat alleggerito.
+Conferma “Ricerca aggiornata” temporanea e fuori flusso; errori ed esiti incerti
+non vengono rimossi dal timer. Dati, handler, consenso e motion Match a 3 secondi
+conservati. 195 test frontend e TypeScript passati; export PC/telefono serviti.
+Confronti fixture acquisiti; apertura della build autenticata finale rifiutata
+dal controllo automatico per limite d'uso. Desktop/testo grande finali e iPhone
+restano aperti, senza dedurre il risultato dai soli test.
+[Mappa, elenco prima→dopo, confronti e limiti](progress/GAAS-pulizia-visiva-2026-11-27.md).
+
+## The Perfect Alignment — reveal Match, 3000 ms
+
+Convergenza di massimo tre proposte reali, carta ossidiana, flip 3D, riflesso
+singolo e annuncio mascherato. Manrope, luce dalla locandina e dipendenze già
+installate. Riproduzione rallentata a 3 secondi su richiesta dell'utente, con
+fasi e aptica sincronizzate sullo stesso clock. Le misure del checkpoint da
+1,8 secondi restano distinte dalla versione rallentata. Niente Skia aggiunto.
+READY, presentazione una volta e scelta
+esplicita conservati. 189 test frontend e TypeScript passati; playback/skip,
+fallback e viewport mobile collaudati con dati sintetici. Build finali servite
+su PC e preview HTTPS telefono; accesso e card osservati nell'app reale.
+Reveal durante un nuovo READY reale e iPhone fisico restano da verificare.
+[Mappa, sequenza, sorgenti, misure e limiti](progress/GAAS-perfect-alignment-2026-11-27.md).
+
+## Chat immediata e focus — implementata, prova autenticata aperta
+
+Bolla locale prima di storage/HTTP, composer libero, identità stabile e recupero
+senza reinvio automatico. Focus titolo/indipendente, chiarimento con due scelte,
+fence persistente sul cambio contesto e navigazione soltanto dopo esito/revisione
+confermati. 186 test backend isolati, 185 frontend e TypeScript superati.
+Nel browser con risposta sintetica a 2500 ms: bolla a 20,4–30,8 ms; timeout e nuova
+bozza conservati. Il collaudo reale richiede nuovamente login; nessuna misura
+Gemini/iPhone dedotta dalle fixture. Nessun commit, push o migrazione.
+[Mappa, sorgenti, misure e limiti](progress/GAAS-chat-immediate-2026-11-27.md).
+
+## Tempo al Match — costo ridotto, soglie conservate
+
+Proiezione catalogo dedicata al ranking, segnali owned in una SELECT e feature
+readiness estratte una volta. Stessi candidati, punteggi, motivazioni e criteri.
+Sui due snapshot live in sola lettura: mediane 5,331→1,030 s e 2,797→0,690 s.
+Nel benchmark isolato il primo READY resta all'ottava interazione, senza duplicati.
+176 test backend e 176 frontend passati, TypeScript e build finali desktop/iPhone.
+Caso lungo accertato: 54 confermate, 21 interessi, zero dimensioni discriminanti;
+domanda breve collegata alla Chat esistente, senza inventare risposte. Nessuna
+soglia abbassata o modifica ai dati reali. Eventi separati accettazione/coda/READY;
+il tempo gesto→Match su iPhone resta da misurare fisicamente.
+[Misure, integrità delle ricevute, configurazione e limiti](progress/GAAS-match-latency-2026-11-26.md).
+
+## Obsidian & Acid Lime — tema e font locali
+
+Palette condivisa aggiornata, gradienti statici discreti e tipografia Manrope
+400/500/700; Space Grotesk 700 riservato all'annuncio Match. Quattro TTF locali
+OFL, fallback immediato e caricamento indipendente senza bloccare l'accesso.
+expo-font 13.0.4 allineato a Expo 52, nessun nuovo stack grafico. 173 test e
+TypeScript passati. Nessun handler o timeline modificato da questo passaggio.
+Confronti reali a pari viewport e font/testo ingrandito ancora aperti per il
+precedente blocco automatico browser; non dedotti dai test.
+[File, licenze, contrasto, build e mappa](progress/GAAS-obsidian-acid-lime-2026-11-26.md).
+
+## Rifinitura Match — 1,75 secondi, collaudo visivo aperto
+
+Nuovo mandato applicato alla sola scena: flip a due facce con prospettiva,
+superficie metallica adattata con gradienti esistenti e poster precaricato con
+budget massimo 350 ms. Nessuno shader o stack incompatibile importato.
+170 test e TypeScript passati sull'ultima versione; export desktop e telefono
+completati. Preview locale aggiornata all'export `match-polish-20261126`.
+Il controllo automatico blocca ancora il confronto nel browser: nessuna sequenza
+prima/dopo certificata. App reale osservata prima dell'intervento, ACTIVE senza
+proposte: non è stato forzato READY. Nessun dato modificato, commit o push.
+[Sorgenti, licenze, compatibilità e verifiche](progress/GAAS-match-refinement-2026-11-26.md).
 
 ## Velocità Match — 3 secondi
 

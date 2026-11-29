@@ -40,16 +40,17 @@ async def save_onboarding(payload: OnboardingIn, user: Profile = Depends(current
     preferences.genre_weights = genre_weights
     # Keep historical categories; availability in the beta is a separate concern.
     preferences.preferred_types = list(dict.fromkeys([*(preferences.preferred_types or []), *selected]))
-    if payload.platform_ids is not None:
+    if payload.platform_ids is not None or any(getattr(payload,k) is not None for k in ('min_year','max_year','min_public_rating')):
         from app.discovery.catalog import vocabulary
         from app.discovery.signals import declared_from_row
         vocab=await vocabulary(db)
         known={p['id'] for p in vocab['platforms']}
-        if any(str(value) not in known for value in payload.platform_ids):
+        if any(str(value) not in known for value in (payload.platform_ids or [])):
             raise HTTPException(422,detail={'code':'unknown_platform'})
         declared=declared_from_row({'discovery_settings':preferences.discovery_settings,
             'genre_weights':preferences.genre_weights,'preferred_types':preferences.preferred_types},vocab)
-        declared.platform_ids=payload.platform_ids
+        if payload.platform_ids is not None:declared.platform_ids=payload.platform_ids
+        for key in ('min_year','max_year','min_public_rating'):setattr(declared,key,getattr(payload,key))
         preferences.discovery_settings=declared.model_dump(mode='json')
     user.onboarding_completed = True
     await db.commit()

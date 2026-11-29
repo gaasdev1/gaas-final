@@ -14,6 +14,11 @@ from app.discovery.contracts import DiscoveryIntent
 @unittest.skipUnless(os.getenv('GAAS_TEST_POSTGRES')=='1','Requires isolated PostgreSQL')
 class GuidedTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        # These cases characterize the corrected previous policy. The candidate
+        # has separate transaction/receipt/choice tests and held-out evaluation.
+        from app.discovery.adaptive import Policy
+        self._legacy_policy_patch=patch('app.discovery.guided.current_policy',return_value=Policy())
+        self._legacy_policy_patch.start();self.addCleanup(self._legacy_policy_patch.stop)
         from discovery_database import fresh_database
         self.engine,self.sessions=await fresh_database();self.db=self.sessions()
         async with self.engine.connect() as conn:
@@ -28,6 +33,7 @@ class GuidedTests(unittest.IsolatedAsyncioTestCase):
         self.session=await guided.start(self.db,self.user,self.state['feed_revision']);self.sid=__import__('uuid').UUID(self.session['id'])
 
     async def asyncTearDown(self):
+        self._legacy_policy_patch.stop()
         await self.db.close();await self.engine.dispose()
 
     async def send(self,index,kind='interested',request=None):
@@ -50,6 +56,39 @@ class GuidedTests(unittest.IsolatedAsyncioTestCase):
             count=await self.db.scalar(text('SELECT count(*) FROM decision_receipts WHERE user_id=:u AND request_id=:r'),{'u':self.user,'r':request})
             self.assertEqual(count,1)
         finally:event.remove(self.engine.sync_engine,'before_cursor_execute',capture)
+
+    async def test_batched_catalog_preserves_cards_relations_filters_and_empty_ids(self):
+        from app.discovery.catalog import CATALOG_SELECT,catalog_cards,serialize_rows
+        from app.models.entities import Genre,Tag,ContentGenre,ContentTag
+        genres=[Genre(id=uuid4(),name=name) for name in ['Drama','Comedy']]
+        tags=[Tag(id=uuid4(),name=name) for name in ['journey','friendship']]
+        self.db.add_all(genres+tags);await self.db.flush()
+        self.db.add_all([ContentGenre(content_id=self.cards[0],genre_id=g.id) for g in genres]+[ContentTag(content_id=self.cards[0],tag_id=t.id) for t in tags])
+        await self.db.execute(text('INSERT INTO movie_details(content_id,runtime_minutes) VALUES(:id,90)'),{'id':self.cards[0]})
+        provider=uuid4()
+        await self.db.execute(text("INSERT INTO providers(id,name,tmdb_id) VALUES(:id,'TEST PROVIDER',999)"),{'id':provider})
+        await self.db.execute(text("INSERT INTO content_providers(content_id,provider_id,availability_type,region_code,checked_at,data_source) VALUES(:c,:p,'flatrate','IT',now(),'tmdb/justwatch')"),{'c':self.cards[0],'p':provider})
+        await self.db.commit()
+        for intent in [DiscoveryIntent(),DiscoveryIntent(max_minutes=100),DiscoveryIntent(category='tv'),DiscoveryIntent(platform_required=True,platform_ids=[str(provider)],availability_modes=['flatrate'])]:
+            params={'types':['tv','series'] if intent.category=='tv' else ['movie']}
+            where=' WHERE c.type=ANY(:types)'
+            if intent.max_minutes:where+=' AND m.runtime_minutes<=:minutes';params['minutes']=intent.max_minutes
+            old=serialize_rows((await self.db.execute(text(CATALOG_SELECT+where+' ORDER BY c.id LIMIT 10000'),params)).mappings().all())
+            actual=await catalog_cards(self.db,intent=intent)
+            self.assertEqual([c for _,c in actual],[c for _,c in old])
+            from app.discovery.catalog import ranking_cards
+            from app.discovery.ranking import hard_match
+            from app.discovery.adaptive import rank,readiness
+            from app.discovery.contracts import DurablePreferences
+            settings=__import__('app.config.settings',fromlist=['get_settings']).get_settings()
+            eligible=lambda cards:[c for c in cards if c.get('image_url') and hard_match(c,intent,settings.discovery_region,settings.discovery_availability_max_days)]
+            full=eligible([c for _,c in old]);light=eligible(await ranking_cards(self.db,intent=intent))
+            ds=[{'content_id':self.cards[0],'decision_kind':'interested'}]
+            a=rank(full,DurablePreferences(),{},intent,ds,'test');b=rank(light,DurablePreferences(),{},intent,ds,'test')
+            self.assertEqual([(c['id'],c['affinity']) for c in a],[(c['id'],c['affinity']) for c in b])
+            self.assertEqual(readiness(ds,full,a,intent),readiness(ds,light,b,intent))
+        self.assertEqual(await catalog_cards(self.db,[]),[])
+        self.assertEqual(len(await catalog_cards(self.db,[self.cards[0]])),1)
 
     async def test_ten_without_two_dimensions_do_not_force_a_match_and_persist_the_evidence(self):
         for i in range(10):result=await self.send(i,'interested' if i<3 else 'not_now')

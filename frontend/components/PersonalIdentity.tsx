@@ -1,5 +1,6 @@
+import {Text} from '@/components/Typography';
 import {useEffect,useRef,useState} from 'react';
-import {Pressable,Text,View} from 'react-native';
+import {Pressable,View} from 'react-native';
 import {Settings,Check} from 'lucide-react-native';
 import {api} from '@/services/api';
 import {CharacterAvatar,avatars,avatarId,type AvatarId} from './CharacterAvatar';
@@ -19,11 +20,11 @@ function IdentityHeader({name,avatar,onSettings,motion}:{name:string;avatar:Reac
  const expandedStyle=useAnimatedStyle(()=>{const p=motion?collapseProgress(motion.offset.value,motion.geometry.distance):0;return {opacity:Math.max(0,1-p/.7),transform:[{translateY:-24*p}]};});
  const compactStyle=useAnimatedStyle(()=>{const p=motion?collapseProgress(motion.offset.value,motion.geometry.distance):0;return {opacity:Math.max(0,(p-.55)/.45),transform:[{translateY:8*(1-p)}]};});
  return <View style={motion?{height:motion.geometry.expanded}:{paddingTop:24,paddingBottom:20,gap:16,alignItems:'center'}}>
-  <LinearGradient pointerEvents="none" colors={['#202918','#11171A',v.colors.background]} style={{position:'absolute',top:0,bottom:0,left:0,right:0}}/>
+  <LinearGradient pointerEvents="none" colors={v.atmosphere.colors} style={{position:'absolute',top:0,bottom:0,left:0,right:0}}/>
   <Animated.View style={[motion?{position:'absolute',left:motion.geometry.avatarLeft,top:24}:undefined,avatarStyle]}>{avatar}</Animated.View>
   <Animated.View style={[motion?{position:'absolute',top:144,left:20,right:20}:{paddingHorizontal:20,width:'100%'},expandedStyle]}>
    <Text style={[s.title,{textAlign:'center',fontSize:26,lineHeight:32,overflow:'visible'}]}>{name}</Text>
-   <Text style={{fontFamily:v.font,color:v.colors.accent,textAlign:'center',fontSize:11,lineHeight:18,letterSpacing:2,marginTop:8}}>IL TUO CINEMA</Text>
+   <Text style={{fontFamily:v.font,color:v.colors.muted,textAlign:'center',fontSize:11,lineHeight:18,letterSpacing:2,marginTop:8}}>IL TUO CINEMA</Text>
   </Animated.View>
   {motion&&<Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[{position:'absolute',left:80,right:72,top:(motion.geometry.compact-26)/2},compactStyle]}><Text numberOfLines={1} style={[s.heading,{fontSize:18,lineHeight:26}]}>{name}</Text></Animated.View>}
   <Pressable accessibilityRole="button" accessibilityLabel="Impostazioni" onPress={onSettings} style={[s.icon,{position:'absolute',right:12,top:16}]}><Settings size={22} color={v.colors.text}/></Pressable>

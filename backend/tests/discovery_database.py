@@ -16,6 +16,8 @@ async def fresh_database(seed_existing=False):
         await conn.execute(text('CREATE SCHEMA public'))
         await conn.execute(text("CREATE TYPE swipe_action AS ENUM('like','dislike','not_interested')"))
         await conn.run_sync(Base.metadata.create_all)
+        # Recreate the pre-discovery baseline before testing the historical migration.
+        await conn.execute(text('ALTER TABLE user_preferences DROP COLUMN discovery_settings'))
         await conn.execute(text('ALTER TABLE content DROP CONSTRAINT content_source_type_external_id_key'))
         await conn.execute(text('ALTER TABLE content ADD CONSTRAINT content_source_external_id_key UNIQUE(source,external_id)'))
         await conn.execute(text('CREATE SCHEMA IF NOT EXISTS auth'))

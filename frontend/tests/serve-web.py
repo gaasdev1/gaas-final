@@ -2,11 +2,14 @@
 import argparse
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'tools'))
+from preview_assets import PreviewStaticHandler
 from urllib.parse import urlparse
 p=argparse.ArgumentParser();p.add_argument('--directory',required=True);p.add_argument('--port',type=int,default=8081);args=p.parse_args()
 root=Path(args.directory).resolve()
 if not (root/'index.html').is_file():raise SystemExit('Production export not found')
-class Handler(SimpleHTTPRequestHandler):
+class Handler(PreviewStaticHandler):
     def __init__(self,*a,**kw):super().__init__(*a,directory=str(root),**kw)
     def log_message(self,*a):pass
     def do_GET(self):

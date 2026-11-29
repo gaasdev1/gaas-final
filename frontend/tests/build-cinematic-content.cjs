@@ -1,0 +1,12 @@
+// Synthetic images and controls remain confined to tests/build fixtures.
+const path=require('node:path'),fs=require('node:fs');
+(async()=>{const root=path.resolve(__dirname,'..'),out=path.join(root,'build/cinematic-content-fixture');fs.mkdirSync(out,{recursive:true});
+ const config=await require('metro-config').loadConfig({cwd:root,config:path.join(__dirname,'motion.metro.cjs')});config.maxWorkers=2;
+ const prior=config.resolver.resolveRequest;
+ const adapters={Text:'scaled-text.tsx',useWindowDimensions:'scaled-dimensions.tsx',AccessibilityInfo:'reduced-accessibility.ts'};
+ config.resolver.resolveRequest=(ctx,name,platform)=>{const key=name.replace(/\.js$/,'').replace('react-native-web/dist/exports/','');return name.startsWith('react-native-web/dist/exports/')&&adapters[key]&&!ctx.originModulePath.includes('node_modules')?ctx.resolveRequest(ctx,path.join(__dirname,'motion-fixtures',adapters[key]),platform):prior(ctx,name,platform);};
+ await require('metro').runBuild(config,{entry:path.join(__dirname,'cinematic-content-harness.tsx'),platform:'web',dev:false,minify:true,out:path.join(out,'bundle.js')});
+ const fonts=path.join(out,'assets/assets/fonts');fs.mkdirSync(fonts,{recursive:true});for(const name of ['Manrope-Regular.ttf','Manrope-Medium.ttf','Manrope-Bold.ttf','SpaceGrotesk-Bold.ttf'])fs.copyFileSync(path.join(root,'assets/fonts',name),path.join(fonts,name));
+ fs.writeFileSync(path.join(out,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cinematic content QA</title><style>html,body,#root{height:100%;margin:0}#root{display:flex}</style></head><body><div id="root"></div><script src="bundle.js"></script></body></html>');
+ fs.writeFileSync(path.join(out,'poster.svg'),'<svg xmlns="http://www.w3.org/2000/svg" width="780" height="1170"><defs><linearGradient id="a" x2=".3" y2="1"><stop stop-color="#FAF7EE"/><stop offset=".5" stop-color="#636F80"/><stop offset="1" stop-color="#101216"/></linearGradient></defs><rect width="780" height="1170" fill="url(#a)"/><circle cx="390" cy="350" r="220" fill="#D5FF3F"/><path d="M0 800L230 500L390 850L600 700L780 900V1170H0" fill="#191C22"/><text x="390" y="990" text-anchor="middle" fill="#F4F3EF" font-family="sans-serif" font-size="46">TEST CINEMATICO</text><text x="390" y="1080" text-anchor="middle" fill="#9298A3" font-size="24">LOCANDINA SINTETICA DI COLLAUDO</text></svg>');
+})().catch(e=>{console.error(e);process.exitCode=1;});

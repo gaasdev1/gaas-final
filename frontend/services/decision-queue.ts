@@ -7,6 +7,7 @@ const key=(account:string)=>'gaas_decisions_v1:'+account;
 
 export class DecisionQueue {
  private state:QueueState={records:[],loading:false,error:'',receiptChecks:{},reconciledCount:0};private listeners=new Set<()=>void>();private epoch=0;private pumping=false;private writes:Promise<unknown>=Promise.resolve();
+ private acceptedAt=new Map<string,number>();
  private confirmed=new Map<string,number>();private reconciliation?:{epoch:number;task:Promise<void>};
  constructor(private storage:Storage,private transport:Transport,private identity:()=>string|undefined,private observe:(event:string,fields:Record<string,unknown>)=>void=()=>{}){}
  getState=()=>this.state;
@@ -15,7 +16,7 @@ export class DecisionQueue {
  private async persist(){const account=this.state.account;if(!account)return;const data=JSON.stringify(this.state.records);this.writes=this.writes.catch(()=>{}).then(()=>this.storage.setItem(key(account),data));await this.writes;}
  private valid(epoch:number,account:string){return this.epoch===epoch&&this.state.account===account&&this.identity()===account;}
  async setAccount(account?:string){
-  if(this.state.account===account)return;const epoch=++this.epoch;this.confirmed.clear();this.publish({account,records:[],loading:!!account,error:'',lastReceipt:undefined,receiptChecks:{},reconciledCount:0});if(!account)return;
+  if(this.state.account===account)return;const epoch=++this.epoch;this.confirmed.clear();this.acceptedAt.clear();this.publish({account,records:[],loading:!!account,error:'',lastReceipt:undefined,receiptChecks:{},reconciledCount:0});if(!account)return;
   try{await this.writes.catch(()=>{});const raw=await this.storage.getItem(key(account));if(!this.valid(epoch,account))return;
    const entries=raw?JSON.parse(raw):[];
    if(!Array.isArray(entries)||entries.length>24||entries.some(r=>!r||typeof r.request_id!=='string'||typeof r.content_id!=='string'||typeof r.session_id!=='string'||!['queued','sending','uncertain','rejected'].includes(r.phase)))throw Error('Invalid local queue');
@@ -27,27 +28,36 @@ export class DecisionQueue {
   const account=this.state.account,epoch=this.epoch;
   if(!account||!this.valid(epoch,account)||this.state.loading||this.state.error||this.state.records.length>=24)return false;
   if(this.state.records.some(r=>r.session_id===input.session_id&&r.content_id===input.content_id))return false;
-  this.publish({records:[...this.state.records,{...input,created_at:input.created_at??new Date().toISOString(),phase:'queued'}]});
-  try{await this.persist();if(!this.valid(epoch,account))return false;void this.pump();return true;}
+  const storedAt=performance.now();if(this.acceptedAt.size>=128)this.acceptedAt.delete(this.acceptedAt.keys().next().value!);this.acceptedAt.set(input.request_id,storedAt);
+  const record:PendingDecision={...input,created_at:input.created_at??new Date().toISOString(),phase:'queued'};
+  this.publish({records:[...this.state.records,record]});
+  try{await this.persist();if(!this.valid(epoch,account))return false;this.observe('decision_storage',{request_id:input.request_id,duration_ms:Math.max(0,performance.now()-storedAt)});const created=Date.parse(record.created_at??'');if(Number.isFinite(created))this.observe('decision_accepted',{request_id:input.request_id,duration_ms:Math.max(0,Date.now()-created),local_queue:this.state.records.length});void this.pump();return true;}
   catch{if(this.valid(epoch,account))this.publish({records:this.state.records.filter(r=>r.request_id!==input.request_id),error:'Memoria locale non disponibile: questa scelta non è stata inviata. La card resta disponibile.'});return false;}
  }
  private async confirm(record:PendingDecision,result:any,epoch:number,account:string){
   if(result?.interaction_saved!==true||result.request_id!==record.request_id||result.guided_session?.id!==record.session_id)throw Error('Unconfirmed response');
   if(!this.valid(epoch,account))return;
+  this.observe('receipt_validated',{request_id:record.request_id,...(this.acceptedAt.has(record.request_id)?{duration_ms:Math.max(0,performance.now()-this.acceptedAt.get(record.request_id)!)}:{})});this.acceptedAt.delete(record.request_id);
   this.confirmed.set(record.session_id,Math.max(this.confirmed.get(record.session_id)??0,result.guided_session.decision_count));
   const created=Date.parse(record.created_at??'');if(Number.isFinite(created))this.observe('decision_delivery',{request_id:record.request_id,duration_ms:Math.max(0,Date.now()-created)});
   this.publish({records:this.state.records.filter(r=>r.request_id!==record.request_id),lastReceipt:result});await this.persist();
+ }
+ private async sendMeasured(record:PendingDecision,account:string,epoch:number){
+  const started=performance.now();
+  try{return await this.transport.send({...record},account);}
+  finally{if(this.valid(epoch,account))this.observe('decision_request',{request_id:record.request_id,duration_ms:Math.max(0,performance.now()-started)});}
  }
  async pump(){
   if(this.pumping)return;this.pumping=true;
   try{while(true){const account=this.state.account,epoch=this.epoch;
    if(!account||!this.valid(epoch,account)||this.state.error)break;
    const record=this.state.records.find(r=>r.phase==='queued');if(!record)break;
+   if(this.acceptedAt.has(record.request_id))this.observe('queue_wait',{request_id:record.request_id,duration_ms:Math.max(0,performance.now()-this.acceptedAt.get(record.request_id)!)});
    record.phase='sending';this.publish({});
    try{await this.persist();}catch{this.publish({error:'Impossibile conservare lo stato di invio. Nessuna nuova richiesta è partita.'});break;}
    if(!this.valid(epoch,account))break;
    const created=Date.parse(record.created_at??'');if(Number.isFinite(created))this.observe('decision_sending',{request_id:record.request_id,duration_ms:Math.max(0,Date.now()-created),local_queue:this.state.records.length});
-   try{await this.confirm(record,await this.transport.send({...record},account),epoch,account);}
+   try{await this.confirm(record,await this.sendMeasured(record,account,epoch),epoch,account);}
    catch(error:any){if(!this.valid(epoch,account))break;
     const status=error?.response?.status;record.phase=status>=400&&status<500&&status!==408?'rejected':'uncertain';
     record.message=record.phase==='rejected'?'Il server ha rifiutato questa scelta. Puoi rivederla.':'Conferma non ricevuta: la scelta potrebbe essere salvata. Verifica prima di riprovare.';

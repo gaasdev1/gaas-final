@@ -1,0 +1,1230 @@
+{
+  "scope": "real collaudo counterexample, anonymized metadata only; no actor or chat",
+  "intent": {
+    "category": "movie",
+    "personalization": "usual",
+    "override_blocked_genres": [],
+    "moods": [],
+    "genres": [
+      "Comedy"
+    ],
+    "exclude_genres": [
+      "Horror"
+    ],
+    "platform_ids": [],
+    "platform_required": false,
+    "availability_modes": [
+      "flatrate"
+    ],
+    "max_minutes": 110,
+    "min_year": 1990,
+    "max_year": 2020,
+    "languages": [
+      "it"
+    ],
+    "popularity": "any",
+    "excluded_content_ids": []
+  },
+  "cards": [
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [],
+      "release_date": "1995-10-26",
+      "release_year": 1995,
+      "runtime_minutes": 90,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 1.0279,
+      "rating": 5.4,
+      "is_adult": false,
+      "id": "F0",
+      "title": "TITLE-d611812020dcbe91",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Animazione",
+        "Avventura",
+        "Commedia",
+        "Famiglia",
+        "Musica",
+        "Romance"
+      ],
+      "tags": [
+        "pizza"
+      ],
+      "release_date": "2003-12-19",
+      "release_year": 2003,
+      "runtime_minutes": 79,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.8109,
+      "rating": 6.7,
+      "is_adult": false,
+      "id": "F1",
+      "title": "TITLE-80dcaeb8f34b01a2",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [],
+      "release_date": "1997-02-14",
+      "release_year": 1997,
+      "runtime_minutes": 90,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.5985,
+      "rating": 6.6,
+      "is_adult": false,
+      "id": "F2",
+      "title": "TITLE-7cdfe7e18d0fe93e",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Azione",
+        "Commedia"
+      ],
+      "tags": [],
+      "release_date": "2017-06-19",
+      "release_year": 2017,
+      "runtime_minutes": 88,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.6212,
+      "rating": 6.3,
+      "is_adult": false,
+      "id": "F3",
+      "title": "TITLE-f60884dc4877bc11",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Dramma"
+      ],
+      "tags": [
+        "coming of age",
+        "generation-x",
+        "generations conflict",
+        "high school student",
+        "left politics",
+        "loss of virginity",
+        "rome, italy",
+        "student protest",
+        "young lovers"
+      ],
+      "release_date": "1999-10-01",
+      "release_year": 1999,
+      "runtime_minutes": 88,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 1.0285,
+      "rating": 5.92,
+      "is_adult": false,
+      "id": "F4",
+      "title": "TITLE-c9a2dfa4df858dbc",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Romance"
+      ],
+      "tags": [],
+      "release_date": "1999-12-17",
+      "release_year": 1999,
+      "runtime_minutes": 90,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.5464,
+      "rating": 5.7,
+      "is_adult": false,
+      "id": "F5",
+      "title": "TITLE-2bd01602607814b9",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Dramma",
+        "Romance"
+      ],
+      "tags": [
+        "based on play or musical",
+        "train station"
+      ],
+      "release_date": "1990-09-27",
+      "release_year": 1990,
+      "runtime_minutes": 86,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.788,
+      "rating": 6.5,
+      "is_adult": false,
+      "id": "F6",
+      "title": "TITLE-7c526dd4535c27e5",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [],
+      "release_date": "1991-09-26",
+      "release_year": 1991,
+      "runtime_minutes": 88,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.5815,
+      "rating": 5.3,
+      "is_adult": false,
+      "id": "F7",
+      "title": "TITLE-a65285647bd80fd2",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Fantasy"
+      ],
+      "tags": [
+        "live action and animation"
+      ],
+      "release_date": "1991-03-01",
+      "release_year": 1991,
+      "runtime_minutes": 94,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.6989,
+      "rating": 6.39,
+      "is_adult": false,
+      "id": "F8",
+      "title": "TITLE-76561c12ab5202a1",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Crime"
+      ],
+      "tags": [
+        "virtual reality"
+      ],
+      "release_date": "1997-08-25",
+      "release_year": 1997,
+      "runtime_minutes": 90,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.6988,
+      "rating": 5.55,
+      "is_adult": false,
+      "id": "F9",
+      "title": "TITLE-778a4d78569929ea",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Musica"
+      ],
+      "tags": [],
+      "release_date": "1998-11-06",
+      "release_year": 1998,
+      "runtime_minutes": 90,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.3455,
+      "rating": 4.71,
+      "is_adult": false,
+      "id": "F10",
+      "title": "TITLE-399df142b7686f21",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Dramma"
+      ],
+      "tags": [
+        "bottomless",
+        "dark comedy",
+        "new year's eve"
+      ],
+      "release_date": "1998-03-06",
+      "release_year": 1998,
+      "runtime_minutes": 90,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 1.1003,
+      "rating": 5.8,
+      "is_adult": false,
+      "id": "F11",
+      "title": "TITLE-f6f0f3fbaec87e14",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [],
+      "release_date": "1990-12-21",
+      "release_year": 1990,
+      "runtime_minutes": 105,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.8696,
+      "rating": 6.02,
+      "is_adult": false,
+      "id": "F12",
+      "title": "TITLE-9586b80a92e10452",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [
+        "1990s",
+        "art student",
+        "aunt nephew relationship",
+        "conscientious objector",
+        "death of aunt",
+        "father son relationship",
+        "gen-x",
+        "gypsy woman",
+        "italian suburbs",
+        "loss of virginity",
+        "proletarian",
+        "slacker",
+        "struggling students",
+        "teen angst",
+        "torino",
+        "turin italy",
+        "unemployed",
+        "working class people"
+      ],
+      "release_date": "1997-04-24",
+      "release_year": 1997,
+      "runtime_minutes": 87,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.9001,
+      "rating": 6.6,
+      "is_adult": false,
+      "id": "F13",
+      "title": "TITLE-a7b086644a1639e7",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Dramma"
+      ],
+      "tags": [
+        "political corruption",
+        "prophetic"
+      ],
+      "release_date": "1991-04-05",
+      "release_year": 1991,
+      "runtime_minutes": 90,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.5311,
+      "rating": 6.98,
+      "is_adult": false,
+      "id": "F14",
+      "title": "TITLE-db255129eaaa4555",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Romance"
+      ],
+      "tags": [],
+      "release_date": "1996-12-30",
+      "release_year": 1996,
+      "runtime_minutes": 90,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.7518,
+      "rating": 5.8,
+      "is_adult": false,
+      "id": "F15",
+      "title": "TITLE-995bc51807beceff",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Crime"
+      ],
+      "tags": [],
+      "release_date": "1999-10-22",
+      "release_year": 1999,
+      "runtime_minutes": 99,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.6361,
+      "rating": 5.7,
+      "is_adult": false,
+      "id": "F16",
+      "title": "TITLE-af6f8dd658f006f4",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [
+        "1990s",
+        "autobiography",
+        "berlusconi",
+        "deadpan comedy",
+        "election",
+        "election campaign",
+        "fatherhood",
+        "film director",
+        "left politics",
+        "politics",
+        "self-referential",
+        "self-reflexive"
+      ],
+      "release_date": "1998-03-27",
+      "release_year": 1998,
+      "runtime_minutes": 74,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.6593,
+      "rating": 7.28,
+      "is_adult": false,
+      "id": "F17",
+      "title": "TITLE-ad4a0c6ce21fdec5",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Dramma"
+      ],
+      "tags": [
+        "apulia, italy",
+        "dark comedy",
+        "drug trade",
+        "italy",
+        "urban comedy"
+      ],
+      "release_date": "1999-03-24",
+      "release_year": 1999,
+      "runtime_minutes": 80,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.2785,
+      "rating": 7.14,
+      "is_adult": false,
+      "id": "F18",
+      "title": "TITLE-347b4c1a3a0a785e",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [],
+      "release_date": "1999-03-19",
+      "release_year": 1999,
+      "runtime_minutes": 94,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.5087,
+      "rating": 6.5,
+      "is_adult": false,
+      "id": "F19",
+      "title": "TITLE-26136f2df0be0371",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Documentario"
+      ],
+      "tags": [
+        "1990s",
+        "cinema",
+        "italian",
+        "short film"
+      ],
+      "release_date": "1996-02-09",
+      "release_year": 1996,
+      "runtime_minutes": 7,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.4498,
+      "rating": 5.4,
+      "is_adult": false,
+      "id": "F20",
+      "title": "TITLE-4e74f9984893e18b",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [
+        "airplane crash",
+        "deserted island",
+        "lost island",
+        "political humor",
+        "shipwreck survivors"
+      ],
+      "release_date": "1995-12-15",
+      "release_year": 1995,
+      "runtime_minutes": 85,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.8528,
+      "rating": 5.6,
+      "is_adult": false,
+      "id": "F21",
+      "title": "TITLE-b7927ef29356ed9a",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [],
+      "release_date": "1990-10-28",
+      "release_year": 1990,
+      "runtime_minutes": 89,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.8639,
+      "rating": 5.83,
+      "is_adult": false,
+      "id": "F22",
+      "title": "TITLE-aca8db8c0631df44",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [
+        "erotic movie",
+        "italy",
+        "orgy",
+        "promiscuity",
+        "prostitution",
+        "sexuality",
+        "sicily, italy"
+      ],
+      "release_date": "1999-08-26",
+      "release_year": 1999,
+      "runtime_minutes": 80,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.9622,
+      "rating": 4.9,
+      "is_adult": false,
+      "id": "F23",
+      "title": "TITLE-db15322605a923d4",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Dramma"
+      ],
+      "tags": [
+        "election day",
+        "hostage situation",
+        "south italy"
+      ],
+      "release_date": "1993-10-17",
+      "release_year": 1993,
+      "runtime_minutes": 86,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.579,
+      "rating": 6.8,
+      "is_adult": false,
+      "id": "F24",
+      "title": "TITLE-660f4c2c8363a35f",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Thriller"
+      ],
+      "tags": [
+        "comedy thriller",
+        "fbi",
+        "femme fatale",
+        "pizza",
+        "psycho killer",
+        "psychopath",
+        "satire",
+        "shower",
+        "spoof"
+      ],
+      "release_date": "1994-03-11",
+      "release_year": 1994,
+      "runtime_minutes": 81,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 1.9286,
+      "rating": 4.85,
+      "is_adult": false,
+      "id": "F25",
+      "title": "TITLE-06fd9897f1e61059",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [],
+      "release_date": "1999-02-12",
+      "release_year": 1999,
+      "runtime_minutes": 90,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.7064,
+      "rating": 5.8,
+      "is_adult": false,
+      "id": "F26",
+      "title": "TITLE-90b308e3ba7be70f",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [
+        "erotic movie",
+        "exhibitionism",
+        "fetish",
+        "housewife",
+        "infidelity",
+        "italian",
+        "masturbation",
+        "orgy",
+        "secretary",
+        "sexual fantasy",
+        "softcore",
+        "telephone sex",
+        "threesome",
+        "undressing"
+      ],
+      "release_date": "1995-08-30",
+      "release_year": 1995,
+      "runtime_minutes": 81,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 2.2196,
+      "rating": 6.0,
+      "is_adult": false,
+      "id": "F27",
+      "title": "TITLE-aec8cadfa0d2b4f6",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [],
+      "release_date": "1991-12-20",
+      "release_year": 1991,
+      "runtime_minutes": 91,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.6711,
+      "rating": 5.68,
+      "is_adult": false,
+      "id": "F28",
+      "title": "TITLE-b61e46045ae4a74e",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [
+        "gay theme"
+      ],
+      "release_date": "1995-03-02",
+      "release_year": 1995,
+      "runtime_minutes": 83,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.5228,
+      "rating": 5.2,
+      "is_adult": false,
+      "id": "F29",
+      "title": "TITLE-a5c027ab2b73f749",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Fantasy"
+      ],
+      "tags": [],
+      "release_date": "1997-12-11",
+      "release_year": 1997,
+      "runtime_minutes": 95,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.6558,
+      "rating": 5.1,
+      "is_adult": false,
+      "id": "F30",
+      "title": "TITLE-4fa63aa973ea0f20",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [
+        "bus hijacking",
+        "camper",
+        "female outlaw",
+        "nudist camp",
+        "road movie",
+        "sex comedy",
+        "summer"
+      ],
+      "release_date": "1998-01-23",
+      "release_year": 1998,
+      "runtime_minutes": 90,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.5088,
+      "rating": 5.3,
+      "is_adult": false,
+      "id": "F31",
+      "title": "TITLE-647e37eb9f35c676",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [
+        "man child",
+        "sex comedy",
+        "tuscany, italy"
+      ],
+      "release_date": "1999-03-05",
+      "release_year": 1999,
+      "runtime_minutes": 90,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.4741,
+      "rating": 5.3,
+      "is_adult": false,
+      "id": "F32",
+      "title": "TITLE-f0e3d3775aca7a52",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [],
+      "release_date": "1999-10-29",
+      "release_year": 1999,
+      "runtime_minutes": 85,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.535,
+      "rating": 6.2,
+      "is_adult": false,
+      "id": "F33",
+      "title": "TITLE-e190239f9b0eab84",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Romance"
+      ],
+      "tags": [
+        "female protagonist",
+        "friendship",
+        "gay theme",
+        "illness",
+        "teen drama"
+      ],
+      "release_date": "2020-10-22",
+      "release_year": 2020,
+      "runtime_minutes": 90,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.8808,
+      "rating": 6.9,
+      "is_adult": false,
+      "id": "F34",
+      "title": "TITLE-60d5269c4b3867ba",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Romance"
+      ],
+      "tags": [
+        "florence, italy",
+        "graduate student",
+        "male friendship",
+        "thirty something"
+      ],
+      "release_date": "1995-12-22",
+      "release_year": 1995,
+      "runtime_minutes": 88,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.7118,
+      "rating": 6.3,
+      "is_adult": false,
+      "id": "F35",
+      "title": "TITLE-f6307e528aeb0e70",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [],
+      "release_date": "1992-12-19",
+      "release_year": 1992,
+      "runtime_minutes": 83,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.9482,
+      "rating": 5.8,
+      "is_adult": false,
+      "id": "F36",
+      "title": "TITLE-45639ce2cedad676",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": []
+    }
+  ],
+  "decisions": [
+    {
+      "content_id": "F14",
+      "decision_kind": "interested"
+    },
+    {
+      "content_id": "F3",
+      "decision_kind": "interested"
+    },
+    {
+      "content_id": "F24",
+      "decision_kind": "interested"
+    },
+    {
+      "content_id": "F11",
+      "decision_kind": "interested"
+    },
+    {
+      "content_id": "F20",
+      "decision_kind": "interested"
+    },
+    {
+      "content_id": "F4",
+      "decision_kind": "interested"
+    },
+    {
+      "content_id": "F16",
+      "decision_kind": "interested"
+    },
+    {
+      "content_id": "F9",
+      "decision_kind": "interested"
+    },
+    {
+      "content_id": "F17",
+      "decision_kind": "interested"
+    },
+    {
+      "content_id": "F32",
+      "decision_kind": "interested"
+    }
+  ],
+  "original_top": [
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [
+        "1990s",
+        "autobiography",
+        "berlusconi",
+        "deadpan comedy",
+        "election",
+        "election campaign",
+        "fatherhood",
+        "film director",
+        "left politics",
+        "politics",
+        "self-referential",
+        "self-reflexive"
+      ],
+      "release_date": "1998-03-27",
+      "release_year": 1998,
+      "runtime_minutes": 74,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.6593,
+      "rating": 7.28,
+      "is_adult": false,
+      "id": "F17",
+      "title": "TITLE-ad4a0c6ce21fdec5",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": [],
+      "affinity": {
+        "version": "adaptive-v2-explicit-genres",
+        "contributions": [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 1.25,
+            "reason": "Giudizi sui contenuti già visti"
+          },
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 8.4,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.6,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.9,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "catalog",
+            "value": 0.0506,
+            "reason": "Popolarità disponibile nel catalogo"
+          }
+        ],
+        "score": 26.2006,
+        "reasons": [
+          "Rispetta i generi richiesti",
+          "Entro la durata richiesta",
+          "Nella lingua richiesta",
+          "Nel periodo richiesto",
+          "Parole chiave degli interessi e scarti di questa ricerca",
+          "Coerenza con i generi richiesti",
+          "Generi dichiarati nel profilo"
+        ]
+      }
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia",
+        "Dramma"
+      ],
+      "tags": [
+        "coming of age",
+        "generation-x",
+        "generations conflict",
+        "high school student",
+        "left politics",
+        "loss of virginity",
+        "rome, italy",
+        "student protest",
+        "young lovers"
+      ],
+      "release_date": "1999-10-01",
+      "release_year": 1999,
+      "runtime_minutes": 88,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 1.0285,
+      "rating": 5.92,
+      "is_adult": false,
+      "id": "F4",
+      "title": "TITLE-c9a2dfa4df858dbc",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": [],
+      "affinity": {
+        "version": "adaptive-v2-explicit-genres",
+        "contributions": [
+          {
+            "source": "intent_genres",
+            "value": 2.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 1.25,
+            "reason": "Giudizi sui contenuti già visti"
+          },
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 6.0,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.6,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.9,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "catalog",
+            "value": 0.0707,
+            "reason": "Popolarità disponibile nel catalogo"
+          },
+          {
+            "source": "diversity",
+            "value": -0.8,
+            "reason": "Diversità rispetto alle proposte precedenti"
+          }
+        ],
+        "score": 21.0207,
+        "reasons": [
+          "Rispetta i generi richiesti",
+          "Entro la durata richiesta",
+          "Nella lingua richiesta",
+          "Nel periodo richiesto",
+          "Parole chiave degli interessi e scarti di questa ricerca",
+          "Generi dichiarati nel profilo",
+          "Generi degli interessi e scarti di questa ricerca",
+          "Ordine bilanciato con la diversità delle alternative"
+        ]
+      }
+    },
+    {
+      "content_type": "movie",
+      "genres": [
+        "Commedia"
+      ],
+      "tags": [
+        "man child",
+        "sex comedy",
+        "tuscany, italy"
+      ],
+      "release_date": "1999-03-05",
+      "release_year": 1999,
+      "runtime_minutes": 90,
+      "episode_runtime_minutes": null,
+      "language": "it",
+      "popularity": 0.4741,
+      "rating": 5.3,
+      "is_adult": false,
+      "id": "F32",
+      "title": "TITLE-f0e3d3775aca7a52",
+      "image_url": "https://example.test/offline-only.jpg",
+      "availability": [],
+      "affinity": {
+        "version": "adaptive-v2-explicit-genres",
+        "contributions": [
+          {
+            "source": "intent_genres",
+            "value": 4.0,
+            "reason": "Coerenza con i generi richiesti"
+          },
+          {
+            "source": "declared",
+            "value": 4,
+            "reason": "Generi dichiarati nel profilo"
+          },
+          {
+            "source": "watched",
+            "value": 1.25,
+            "reason": "Giudizi sui contenuti già visti"
+          },
+          {
+            "source": "session_genres",
+            "value": 4.0,
+            "reason": "Generi degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_keywords",
+            "value": 1.8,
+            "reason": "Parole chiave degli interessi e scarti di questa ricerca"
+          },
+          {
+            "source": "session_duration",
+            "value": 0.75,
+            "reason": "Durate dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_language",
+            "value": 1.5,
+            "reason": "Lingue dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "session_year",
+            "value": 0.9,
+            "reason": "Periodi dei titoli valutati in questa ricerca"
+          },
+          {
+            "source": "direct_interest",
+            "value": 1.5,
+            "reason": "Hai espresso interesse per questo titolo"
+          },
+          {
+            "source": "catalog",
+            "value": 0.0388,
+            "reason": "Popolarità disponibile nel catalogo"
+          },
+          {
+            "source": "diversity",
+            "value": -1.6,
+            "reason": "Diversità rispetto alle proposte precedenti"
+          }
+        ],
+        "score": 18.1388,
+        "reasons": [
+          "Rispetta i generi richiesti",
+          "Entro la durata richiesta",
+          "Nella lingua richiesta",
+          "Nel periodo richiesto",
+          "Coerenza con i generi richiesti",
+          "Generi dichiarati nel profilo",
+          "Generi degli interessi e scarti di questa ricerca",
+          "Ordine bilanciato con la diversità delle alternative"
+        ]
+      }
+    }
+  ]
+}

@@ -22,7 +22,7 @@ export default function TabsLayout() {
           borderWidth: 1,
           borderColor: 'rgba(255,255,255,0.07)'
         },
-        tabBarActiveTintColor: '#D6FF3F',
+        tabBarActiveTintColor: visual.colors.accent,
         tabBarInactiveTintColor: theme.colors.muted,
         tabBarIconStyle: {height:24,width:24},
         tabBarLabelPosition:'below-icon',

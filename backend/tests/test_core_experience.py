@@ -13,6 +13,13 @@ import test_guided as base
 class CoreExperienceTests(unittest.IsolatedAsyncioTestCase):
     asyncSetUp=base.GuidedTests.asyncSetUp
     asyncTearDown=base.GuidedTests.asyncTearDown
+    async def test_bookmark_confirmation_identifies_only_the_first_insertion(self):
+        user=Profile(id=self.user)
+        first=await add_favorite(self.cards[0],user,self.db)
+        repeat=await add_favorite(self.cards[0],user,self.db)
+        self.assertEqual(first,{'ok':True,'created':True})
+        self.assertEqual(repeat,{'ok':True,'created':False})
+        self.assertEqual(await self.db.scalar(text('SELECT count(*) FROM watchlist WHERE user_id=:u AND content_id=:c'),{'u':self.user,'c':self.cards[0]}),1)
     async def test_ordinary_bookmarks_have_no_quota_and_never_make_a_vote(self):
         user=Profile(id=self.user)
         for c in self.cards[:5]:await add_favorite(c,user,self.db)
@@ -138,8 +145,17 @@ class CoreExperienceTests(unittest.IsolatedAsyncioTestCase):
     async def test_for_you_is_stable_and_does_not_invent_recent_or_trending_content(self):
         from app.discovery.curation import for_you
         before=await for_you(self.db,self.user);after=await for_you(self.db,self.user)
-        self.assertEqual([c['id'] for c in before['items']],[c['id'] for c in after['items']]);self.assertEqual(len(before['items']),5)
+        self.assertEqual([c['id'] for c in before['items']],[c['id'] for c in after['items']]);self.assertEqual(len(before['items']),15)
         self.assertFalse(any(c['selection_label'] in ('Uscita nell’ultimo anno','Popolare nel catalogo') for c in before['items']))
         await save_decision(self.db,self.user,__import__('uuid').UUID(before['items'][0]['id']),'not_now',uuid4(),0,self.sid)
         after=await for_you(self.db,self.user)
         self.assertNotIn(before['items'][0]['id'],[c['id'] for c in after['items']])
+
+    async def test_legacy_save_is_only_a_bookmark_and_view_does_not_invent_a_discard(self):
+        from app.api.routes.interactions import record_interaction
+        from app.schemas import InteractionIn
+        user=Profile(id=self.user)
+        for kind in ['SAVE','SAVE','VIEW']:
+            await record_interaction(InteractionIn(content_id=self.cards[0],interaction_type=kind),user,self.db)
+        self.assertEqual(await self.db.scalar(text('SELECT count(*) FROM watchlist WHERE user_id=:u'),{'u':self.user}),1)
+        self.assertEqual(await self.db.scalar(text('SELECT count(*) FROM swipes WHERE user_id=:u'),{'u':self.user}),0)

@@ -3,7 +3,7 @@ import {forwardRef,useSyncExternalStore} from 'react';
 // @ts-ignore react-native-web is JS; production components keep React Native types.
 import * as Base from 'react-native-web';
 // @ts-ignore JS re-export confined to the interactive fixture.
-export * from 'react-native-web';
+export {AccessibilityInfo,Alert,Animated,Appearance,AppRegistry,AppState,BackHandler,Clipboard,Dimensions,Easing,I18nManager,Keyboard,InteractionManager,LayoutAnimation,Linking,NativeEventEmitter,NativeModules,PanResponder,PixelRatio,Platform,Share,StyleSheet,UIManager,Vibration,ActivityIndicator,Button,CheckBox,FlatList,Image,ImageBackground,KeyboardAvoidingView,Modal,Picker,Pressable,ProgressBar,RefreshControl,SafeAreaView,ScrollView,SectionList,StatusBar,Switch,TextInput,Touchable,TouchableHighlight,TouchableNativeFeedback,TouchableOpacity,TouchableWithoutFeedback,View,VirtualizedList,YellowBox,LogBox,DeviceEventEmitter,useColorScheme,useLocaleContext,findNodeHandle,processColor,unstable_createElement} from 'react-native-web';
 let scale=1;const listeners=new Set<()=>void>();
 export const setFixtureTextScale=(next:number)=>{scale=next;listeners.forEach(fn=>fn());};
 const subscribe=(fn:()=>void)=>{listeners.add(fn);return()=>listeners.delete(fn);};

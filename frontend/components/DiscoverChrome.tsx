@@ -1,4 +1,5 @@
-import {View,Text,Pressable,useWindowDimensions} from 'react-native';
+import {Text} from '@/components/Typography';
+import {View,Pressable,useWindowDimensions} from 'react-native';
 import {HelpCircle,MessageCircle,SlidersHorizontal} from 'lucide-react-native';
 import {visual as v} from '@/config/visual';
 import {CategorySwitch} from './CategorySwitch';
@@ -12,4 +13,4 @@ export function DiscoverHeader({category,onCategory,onHelp,onConfigure}:{categor
   <Pressable accessibilityRole="button" accessibilityLabel={onConfigure?'Modifica i criteri della ricerca':'Aiuto sulle azioni'} onPress={onConfigure??onHelp} style={{minWidth:44,minHeight:48,alignItems:'center',justifyContent:'center'}}><Icon size={v.icon.size} strokeWidth={v.icon.stroke} color={v.colors.muted}/></Pressable>
  </View>{expanded&&selector}</View>;
 }
-export function ChatInvitation({onPress,refine=false}:{onPress:()=>void;refine?:boolean}){return <View style={{paddingHorizontal:16,paddingVertical:6,backgroundColor:v.colors.background}}><Pressable accessibilityRole="button" accessibilityLabel="Parla con GAAS" onPress={onPress} style={{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10}}><MessageCircle size={22} color={v.colors.accent}/><Text style={{fontFamily:v.font,fontSize:15,lineHeight:22,color:v.colors.text}}>Che cosa ti va stasera?</Text></Pressable></View>;}
+export function ChatInvitation({onPress,refine=false,question}:{onPress:()=>void;refine?:boolean;question?:string}){return <View style={{paddingHorizontal:16,paddingVertical:6,backgroundColor:v.colors.background}}><Pressable accessibilityRole="button" accessibilityLabel="Parla con GAAS" onPress={onPress} style={{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10}}><MessageCircle size={22} color={v.colors.accent}/><Text style={{fontFamily:v.font,fontSize:15,lineHeight:22,color:v.colors.text,flexShrink:1}}>{question??'Che cosa ti va stasera?'}</Text></Pressable></View>;}

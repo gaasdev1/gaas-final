@@ -2,10 +2,11 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),ts=require('typescript'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 let fontScale=1;
 const primitive=kind=>({children,style,accessibilityLabel,accessibilityRole,disabled,...rest})=>React.createElement('div',{'data-kind':kind,'data-style':JSON.stringify(style),'data-label':accessibilityLabel,'data-role':accessibilityRole,'data-disabled':disabled?'true':undefined},children);
-const rn={useWindowDimensions:()=>({width:390,height:844,fontScale}),Platform:{OS:'web',select:x=>x.web},StyleSheet:{create:x=>x},...Object.fromEntries(['View','Text','Pressable','ScrollView','Modal','ActivityIndicator'].map(k=>[k,primitive(k)]))};
+const rn={useWindowDimensions:()=>({width:390,height:844,fontScale}),Platform:{OS:'web',select:x=>x.web},StyleSheet:{create:x=>x,flatten:value=>Array.isArray(value)?Object.assign({},...value.filter(Boolean).map(rn.StyleSheet.flatten)):value??{}},...Object.fromEntries(['View','Text','Pressable','ScrollView','Modal','ActivityIndicator'].map(k=>[k,primitive(k)]))};
 const memo=new Map();
 function load(file){const filename=path.resolve(__dirname,'..',file);if(memo.has(filename))return memo.get(filename).exports;const m=new Module(filename);m.filename=filename;m.paths=Module._nodeModulePaths(path.dirname(filename));memo.set(filename,m);m.require=name=>{
  if(name==='react-native')return rn;
+  if(name==='@/components/AnimatedTypography')return {AnimatedText:primitive('AnimatedText')};
  if(name==='react-native-reanimated'){const api={View:primitive('AnimatedView'),Text:primitive('AnimatedText'),ScrollView:primitive('AnimatedScrollView')};return {__esModule:true,default:api,useSharedValue:value=>({value}),useAnimatedStyle:fn=>fn(),useAnimatedScrollHandler:()=>()=>{},interpolateColor:(value,_,colors)=>colors[value?1:0]};}
  if(name==='react-native-safe-area-context')return {SafeAreaView:primitive('SafeArea'),useSafeAreaInsets:()=>({top:0,left:0,right:0,bottom:0})};
  if(name==='expo-linear-gradient')return {LinearGradient:primitive('Gradient')};
@@ -28,7 +29,7 @@ test('reduced motion renders one scrolling flow with visible Profile content',()
 });
 test('real evidence labels stay visible at large text and missing data has a meaningful empty state',()=>{
  fontScale=2;const markup=html(TasteIdentity,{data,owner:'TEST_ONLY'});assert(markup.includes('Commedia. Scopri il criterio'));assert(!markup.includes('"opacity":0'));
- const empty=html(TasteIdentity,{data:{...data,effective_preferences:{favorite_genres:[],avoid_genres:[]},derived_taste:{positive_genres:{}}}});assert(empty.includes('Il tuo universo prende forma'));fontScale=1;
+ const empty=html(TasteIdentity,{data:{...data,effective_preferences:{favorite_genres:[],avoid_genres:[]},derived_taste:{positive_genres:{}}}});assert(empty.includes('Scegli i tuoi gusti'));fontScale=1;
 });
 test('unsupported categories are visible but disabled, without fake selection or contextual editors',()=>{
  const disabled=profileCategories.filter(c=>!c.enabled);assert.equal(disabled.length,4);

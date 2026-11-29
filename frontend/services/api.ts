@@ -1,7 +1,9 @@
+import {Platform} from 'react-native';
 import axios from 'axios';
 import {recordUIEvent} from './diagnostics';
+import {serverTiming,operationIdFromPayload} from './server-timing';
 import {noteUserMutation} from './user-data';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {sessionStorage} from './session-storage';
 import { SessionManager } from './session-manager';
 import { installSessionInterceptors } from './session-api';
 
@@ -9,7 +11,7 @@ const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:8
 
 export const api = axios.create({ baseURL: API_BASE_URL, timeout: 15000 });
 export const authApi = axios.create({ baseURL: API_BASE_URL, timeout: 15000 });
-export const authSession = new SessionManager(AsyncStorage, authApi,()=>Date.now(),()=>typeof window!=='undefined'&&['/','/login','/tabs/feed'].includes(window.location.pathname));
+export const authSession = new SessionManager(sessionStorage, authApi,()=>Date.now(),()=>Platform.OS!=='web'||typeof window!=='undefined'&&['/','/login','/tabs/feed'].includes(window.location.pathname));
 
 installSessionInterceptors(api, authSession);
 
@@ -17,21 +19,22 @@ installSessionInterceptors(api, authSession);
 declare module 'axios' {interface InternalAxiosRequestConfig {gaasStartedAt?:number;}}
 const decorateRequest=(config:any)=>{
  config.gaasStartedAt=performance.now();
+ config.headers['X-GAAS-Client']=Platform.OS;
  config.headers['X-GAAS-Build']=process.env.EXPO_PUBLIC_GAAS_BUILD??'consolidation-20261118';
- if(['/swipes','/swipes/consumption'].includes(config.url)){try{const body=typeof config.data==='string'?JSON.parse(config.data):config.data;if(typeof body?.request_id==='string'&&/^[a-f0-9-]{36}$/i.test(body.request_id))config.headers['X-GAAS-Operation-ID']=body.request_id;}catch{}}
+ const operation=operationIdFromPayload(config.url,config.data);if(operation)config.headers['X-GAAS-Operation-ID']=operation;
  config.headers['X-GAAS-Operation-ID']??='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return(c==='x'?n:(n&3)|8).toString(16);});
  return config;
 };
 api.interceptors.request.use(decorateRequest);authApi.interceptors.request.use(decorateRequest);
 authApi.interceptors.response.use(response=>{
- recordUIEvent('request_finished',{route:(response.config.url??'').split('?')[0],duration_ms:performance.now()-(response.config.gaasStartedAt??performance.now()),status:response.status,query_count:Number(response.headers['x-gaas-query-count']),request_id:response.headers['x-gaas-request-id'],operation_id:response.config.headers['X-GAAS-Operation-ID']});
+ recordUIEvent('request_finished',{...serverTiming(response.headers['server-timing']),route:(response.config.url??'').split('?')[0],duration_ms:performance.now()-(response.config.gaasStartedAt??performance.now()),status:response.status,query_count:Number(response.headers['x-gaas-query-count']),request_id:response.headers['x-gaas-request-id'],operation_id:response.config.headers['X-GAAS-Operation-ID']});
  return response;
 },error=>{recordUIEvent('request_failed',{route:error?.config?.url,status:error?.response?.status??0});return Promise.reject(error);});
 api.interceptors.response.use(response=>{
  const path=(response.config.url??'').split('?')[0],method=response.config.method??'get';
  noteUserMutation(path,method,response.data);
  if(!['get','head'].includes(method))authSession.clearBootstrap();
- recordUIEvent('request_finished',{route:path.replace(/[a-f0-9-]{36}/ig,':id'),duration_ms:performance.now()-(response.config.gaasStartedAt??performance.now()),status:response.status,query_count:Number(response.headers['x-gaas-query-count']),request_id:response.headers['x-gaas-request-id'],operation_id:response.config.headers['X-GAAS-Operation-ID']});
+ recordUIEvent('request_finished',{...serverTiming(response.headers['server-timing']),route:path.replace(/[a-f0-9-]{36}/ig,':id'),duration_ms:performance.now()-(response.config.gaasStartedAt??performance.now()),status:response.status,query_count:Number(response.headers['x-gaas-query-count']),request_id:response.headers['x-gaas-request-id'],operation_id:response.config.headers['X-GAAS-Operation-ID']});
  if(response.data?.items)recordUIEvent('cards_delivered',{revision:response.data.revision,count:response.data.items.length});
  if(response.data?.consumption_saved===true)recordUIEvent('consumption_confirmed',{status:response.status});
  if(path.startsWith('/favorites/')&&method==='post'&&response.data?.ok===true)recordUIEvent('vault_saved',{status:response.status});

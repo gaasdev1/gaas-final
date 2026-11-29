@@ -21,10 +21,17 @@ async def ensure_ready(db):
     if not await db.scalar(text("SELECT to_regclass('public.discovery_chat_operations') IS NOT NULL")):
         raise HTTPException(503,detail={'code':'chat_migration_required'})
 
+def payload_digest(payload):
+    body=payload.model_dump(mode='json',exclude={'request_id'})
+    # Preserve hashes of requests saved before optional focus fields existed.
+    for field in ('focus','resolve_focus_request_id'):
+        if body.get(field) is None:body.pop(field,None)
+    return hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
+
 async def claim(db,owner,payload,current_version):
     await ensure_ready(db)
     key=payload.request_id or uuid4()
-    digest=hashlib.sha256(json.dumps(payload.model_dump(mode='json',exclude={'request_id'}),sort_keys=True).encode()).hexdigest()
+    digest=payload_digest(payload)
     prior=(await db.execute(text('SELECT * FROM discovery_chat_operations WHERE user_id=:u AND request_id=:r'),{'u':owner,'r':key})).mappings().first()
     if prior:
         if prior['payload_hash']!=digest:raise HTTPException(409,detail={'code':'chat_request_reused'})
@@ -92,3 +99,20 @@ async def release(db,owner,key):
     if result.rowcount!=1:raise HTTPException(409,detail={'code':'chat_not_recoverable'})
     await db.commit()
     return {'request_id':str(key),'status':'ABANDONED','replayed':False}
+
+
+async def cancel(db,owner,key,payload=None):
+    # Same row fence as before_apply: either cancellation or commit wins.
+    if payload is not None:
+        if payload.request_id!=key:raise HTTPException(422,detail={'code':'invalid_chat_request'})
+        # A cancellation can arrive before the POST's claim. A durable tombstone
+        # prevents that delayed claim from starting the model/applying an intent.
+        await db.execute(text("""INSERT INTO discovery_chat_operations(user_id,request_id,payload_hash,base_version,status,deadline,finished_at)
+          VALUES(:u,:r,:hash,:version,'ABANDONED',clock_timestamp(),clock_timestamp()) ON CONFLICT DO NOTHING"""),{'u':owner,'r':key,'hash':payload_digest(payload),'version':payload.version})
+    row=(await db.execute(text('SELECT status,response,payload_hash FROM discovery_chat_operations WHERE user_id=:u AND request_id=:r FOR UPDATE'),{'u':owner,'r':key})).mappings().first()
+    if not row:raise HTTPException(404,detail={'code':'chat_operation_not_found'})
+    if payload is not None and row['payload_hash']!=payload_digest(payload):raise HTTPException(409,detail={'code':'chat_request_reused'})
+    if row['status'] in ('RUNNING','UNCERTAIN'):
+        await db.execute(text("UPDATE discovery_chat_operations SET status='ABANDONED',finished_at=clock_timestamp() WHERE user_id=:u AND request_id=:r"),{'u':owner,'r':key})
+    await db.commit()
+    return {'request_id':str(key),'status':'ABANDONED' if row['status'] in ('RUNNING','UNCERTAIN') else row['status'],'response':row['response'] if row['status']=='COMPLETED' else None}

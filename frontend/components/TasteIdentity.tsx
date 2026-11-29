@@ -1,61 +1,32 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
-import {Text,View,Pressable,useWindowDimensions} from 'react-native';
-import Animated,{useSharedValue,useAnimatedStyle,withDelay,withSpring,withSequence,withTiming,withRepeat,cancelAnimation} from 'react-native-reanimated';
-import {LinearGradient} from 'expo-linear-gradient';
-import {Sparkles,Compass,Clapperboard,Search,Music} from 'lucide-react-native';
-import {useIsFocused} from '@react-navigation/native';
+import {Text} from '@/components/Typography';
+import {useEffect,useMemo,useState} from 'react';
+import {View,Pressable,useWindowDimensions} from 'react-native';
+import {Drama,Laugh,Rocket,Swords,Heart,Ghost,Compass,Search,Music,Clapperboard,Sparkles,Users,History} from 'lucide-react-native';
 import type {ProfileSummary} from '@/services/profile-data';
-import {tasteBubbles,bubbleLayout} from '@/services/profile-universe';
+import {tasteBubbles} from '@/services/profile-universe';
 import {visual as v} from '@/config/visual';
 import {Section,Sheet,QuietAction,uiStyles as s} from './MobileUI';
-import {useReducedMotion,useMotionPreferenceReady} from './Motion';
 
-type Placed=ReturnType<typeof bubbleLayout>['items'][number];
-function TasteOrb({item,onOpen}:{item:Placed;onOpen:()=>void}){
- const reduced=useReducedMotion(),ready=useMotionPreferenceReady(),focused=useIsFocused(),entered=useRef(false),driftPlayed=useRef(false);
- const enter=useSharedValue(reduced?1:0),float=useSharedValue(0),press=useSharedValue(1);
- const x=useSharedValue(item.x),y=useSharedValue(item.y),width=useSharedValue(item.width),height=useSharedValue(item.height);
- useEffect(()=>{
-  const move=(value:number)=>reduced||!focused?value:withSpring(value,{damping:24,stiffness:220,overshootClamping:true});
-  x.value=move(item.x);y.value=move(item.y);width.value=move(item.width);height.value=move(item.height);
-  return()=>{for(const value of [x,y,width,height])cancelAnimation(value);};
- },[item.x,item.y,item.width,item.height,reduced,focused]);
- useEffect(()=>{
-  if(!ready)return;
-  if(reduced){entered.current=true;cancelAnimation(enter);cancelAnimation(float);cancelAnimation(press);enter.value=1;float.value=0;press.value=1;return;}
-  if(entered.current)return;
-  entered.current=true;enter.value=0;
-  enter.value=withDelay(item.order*70,withSpring(1,{damping:14,stiffness:150,mass:.8}));
-  return()=>{cancelAnimation(enter);cancelAnimation(float);cancelAnimation(press);};
- },[reduced,ready]);
- useEffect(()=>{
-  cancelAnimation(float);float.value=0;
-  if(!focused){cancelAnimation(enter);cancelAnimation(press);enter.value=1;press.value=1;}
-  // Two quiet cycles, then rest: no permanent animation on an idle Profile.
-  if(ready&&focused&&!driftPlayed.current){
-   driftPlayed.current=true;
-   if(!reduced&&!item.capsule)float.value=withDelay(600+item.order*70,withSequence(withRepeat(withSequence(withTiming(-2,{duration:2600}),withTiming(2,{duration:2600})),2,false),withTiming(0,{duration:800})));
-  }
-  return()=>cancelAnimation(float);
- },[focused,reduced,ready,item.capsule]);
- const animated=useAnimatedStyle(()=>({left:x.value,top:y.value,width:width.value,height:height.value,opacity:Math.min(1,enter.value*2),transform:[{translateY:float.value},{scale:(.35+.65*enter.value)*press.value}]}));
- const tone=item.support>1?0:/music|romance|drama/.test(item.id)?2:1;
- const colors=[['#354728','#1A251A'],['#293E48','#172028'],['#39314A','#211C2A']] as const;
- const Icon=/anim|fantasy/.test(item.id)?Sparkles:/adventure/.test(item.id)?Compass:/mystery/.test(item.id)?Search:/music/.test(item.id)?Music:Clapperboard;
- return <Animated.View style={[{position:'absolute'},animated]}>
-  <Pressable accessibilityRole="button" accessibilityLabel={item.label+'. Scopri il criterio'} onPress={onOpen} onPressIn={()=>{press.value=reduced?1:withTiming(.95,{duration:80});}} onPressOut={()=>{press.value=reduced?1:withSpring(1,{damping:18,stiffness:220});}} style={{flex:1,borderRadius:item.capsule?28:item.width/2,overflow:'hidden',borderWidth:1,borderColor:item.support>1?'#62753B':'#48515A'}}>
-   <LinearGradient colors={colors[tone]} style={{flex:1,padding:14,alignItems:'center',justifyContent:'center',gap:8,flexDirection:item.capsule?'row':'column'}}>
-    <Icon size={22} strokeWidth={1.8} color={item.support>1?v.colors.accent:'#D7DFE6'}/>
-    <Text style={[s.label,{fontSize:15,lineHeight:21,textAlign:'center',flexShrink:1}]}>{item.label}</Text>
-   </LinearGradient>
-  </Pressable>
- </Animated.View>;
-}
+const genreStyle=(id:string)=>{
+ if(/drama/.test(id))return {Icon:Drama,color:'#B7A5DD'};
+ if(/comedy/.test(id))return {Icon:Laugh,color:'#E8BD7C'};
+ if(/science|sci_fi/.test(id))return {Icon:Rocket,color:'#8FB9ED'};
+ if(/action|war/.test(id))return {Icon:Swords,color:'#E8BD7C'};
+ if(/romance/.test(id))return {Icon:Heart,color:'#E6A0AE'};
+ if(/horror|thriller/.test(id))return {Icon:Ghost,color:'#B7A5DD'};
+ if(/adventure/.test(id))return {Icon:Compass,color:'#80C8BE'};
+ if(/mystery|crime/.test(id))return {Icon:Search,color:'#8FB9ED'};
+ if(/music/.test(id))return {Icon:Music,color:'#E6A0AE'};
+ if(/family/.test(id))return {Icon:Users,color:'#80C8BE'};
+ if(/history/.test(id))return {Icon:History,color:'#E8BD7C'};
+ if(/anim|fantasy/.test(id))return {Icon:Sparkles,color:'#80C8BE'};
+ return {Icon:Clapperboard,color:'#8FB9ED'};
+};
 export function TasteIdentity({data,owner}:{data:ProfileSummary;owner?:string}){
- const window=useWindowDimensions(),[width,setWidth]=useState(Math.min(588,window.width-32)),[all,setAll]=useState(false),[detail,setDetail]=useState<{label:string;explanation:string}>();
- const bubbles=useMemo(()=>tasteBubbles(data),[data]),layout=useMemo(()=>bubbleLayout(all?bubbles:bubbles.slice(0,6),width,window.fontScale),[all,bubbles,width,window.fontScale]);
+ const {fontScale}=useWindowDimensions(),[all,setAll]=useState(false),[detail,setDetail]=useState<{label:string;explanation:string}>();
+ const tastes=useMemo(()=>tasteBubbles(data),[data]);
  useEffect(()=>{setDetail(undefined);setAll(false);},[owner]);
- return <><Section title="Il tuo universo" action={bubbles.length>6?<QuietAction compact label={all?'Mostra meno':`Altri gusti (${bubbles.length-6})`} onPress={()=>setAll(x=>!x)}/>:undefined}>
-  {!bubbles.length?<Text style={s.muted}>Il tuo universo prende forma con i gusti che scegli e i titoli che valuti.</Text>:<View onLayout={event=>setWidth(event.nativeEvent.layout.width)} style={{height:layout.height,position:'relative'}}>{layout.items.map(item=><TasteOrb key={(owner??'')+':'+item.id} item={item} onOpen={()=>setDetail(item)}/>)}</View>}
- </Section>{detail&&<Sheet title={detail.label} onClose={()=>setDetail(undefined)}><Text style={s.body}>{detail.explanation}</Text><Text style={s.muted}>La dimensione distingue i gusti dichiarati da quelli sostenuti anche dai giudizi attuali. Non è una classifica.</Text></Sheet>}</>;
+ return <><Section title="Il tuo universo" action={tastes.length>6?<QuietAction compact label={all?'Mostra meno':`Altri gusti (${tastes.length-6})`} onPress={()=>setAll(x=>!x)}/>:undefined}>
+ {!tastes.length?<Text style={s.muted}>Scegli i tuoi gusti o valuta i titoli guardati.</Text>:<View testID="taste-icon-grid" style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{(all?tastes:tastes.slice(0,6)).map(item=>{const {Icon,color}=genreStyle(item.id);return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label+'. Scopri il criterio'} onPress={()=>setDetail(item)} style={{flexBasis:fontScale>1.3?'100%':'46%',flexGrow:1,minHeight:64,padding:12,borderRadius:14,borderWidth:1,borderColor:v.colors.border,backgroundColor:v.colors.surface,flexDirection:'row',alignItems:'center',gap:10}}><Icon size={24} strokeWidth={1.8} color={color}/><Text style={[s.label,{flex:1,fontSize:15,lineHeight:22}]}>{item.label}</Text></Pressable>;})}</View>}
+ </Section>{detail&&<Sheet title={detail.label} onClose={()=>setDetail(undefined)}><Text style={s.body}>{detail.explanation}</Text></Sheet>}</>;
 }

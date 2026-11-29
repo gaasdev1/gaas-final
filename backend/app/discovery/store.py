@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import text, select
 from app.models.entities import UserPreference
 from app.discovery.contracts import DiscoveryIntent, DurablePreferences
-from app.discovery.catalog import catalog_cards, vocabulary
+from app.discovery.catalog import catalog_cards, ranking_cards, vocabulary
 from app.discovery.ranking import hard_match, order_candidates
 from app.config.settings import get_settings
 from app.discovery.genres import matching_name
@@ -109,17 +109,20 @@ async def candidate_order(db,user_id,intent,seed,seen,skip_seen=False):
     from app.discovery.signals import derived_weights
     learned={g.casefold():w for g,w in (await derived_weights(db,user_id)).items()}
     if intent.personalization=='explore':learned={}
-    entries=[]
-    for content,card in await catalog_cards(db,intent=intent):
-        if skip_seen and card['id'] in set(map(str,seen)):continue
+    entries=[];seen_ids=set(map(str,seen))
+    for card in await ranking_cards(db,intent=intent):
+        if skip_seen and card['id'] in seen_ids:continue
         if card['id'] in decided or not card.get('image_url') or not card.get('title'): continue
-        if hard_match(card,intent,settings.discovery_region,settings.discovery_availability_max_days): entries.append((content,card))
+        if hard_match(card,intent,settings.discovery_region,settings.discovery_availability_max_days):
+            content=SimpleNamespace(**card,moods=[])
+            entries.append((content,card))
     from app.discovery.timing import span
     with span('ranking'):return order_candidates(entries,intent,profile,seed,seen,learned)
 
 
 async def update(db,user_id,previous,intent,conversation,reset=False,recompute=True,skip_seen=False):
     parsed=DiscoveryIntent.model_validate(intent); await validate_terms(db,parsed,retained=DiscoveryIntent.model_validate(previous['intent']))
+    parsed=catalog_preferences(parsed,await preferences(db,user_id))
     seed=uuid4() if reset else previous['seed']
     candidates=await candidate_order(db,user_id,parsed,seed,previous['seen_ids'],skip_seen) if recompute else list(map(str,previous['candidate_ids']))
     persist_started=perf_counter()
@@ -146,7 +149,13 @@ async def page(db,user_id,revision,offset=0,limit=20,row=None):
     decided={key for key,value in statuses.items() if value['excluded']}
     intent=effective_intent(DiscoveryIntent.model_validate(row['intent']),await preferences(db,user_id)); s=get_settings()
     while position<len(candidates) and len(output)<limit:
-        chunk=candidates[position:position+limit]; entries={card['id']:card for _,card in await catalog_cards(db,chunk)}
+        # Keep the original cursor (including excluded IDs), but fill a batch
+        # with IDs that can still be shown before paying for a catalog round trip.
+        end=position;eligible=[]
+        while end<len(candidates) and len(eligible)<limit:
+            value=candidates[end];end+=1
+            if str(value) not in decided:eligible.append(value)
+        chunk=candidates[position:end]; entries={card['id']:card for _,card in await catalog_cards(db,eligible)}
         for value in chunk:
             position+=1; card=entries.get(str(value))
             if card and str(value) not in decided and hard_match(card,intent,s.discovery_region,s.discovery_availability_max_days):
@@ -163,11 +172,18 @@ async def page(db,user_id,revision,offset=0,limit=20,row=None):
     await db.execute(text('UPDATE discovery_states SET seen_ids=:seen WHERE user_id=:user AND feed_revision=:revision'),{'seen':new_seen,'user':user_id,'revision':revision})
     await db.commit()
     return {'items':output,'revision':revision,'next_offset':position if position<len(candidates) else None,'candidate_count':len(candidates),
-      'empty_reason':None if output else ('availability_not_verified' if intent.platform_required else 'filters_too_restrictive' if any([intent.genres,intent.exclude_genres,intent.max_minutes,intent.moods,intent.languages]) else 'catalog_exhausted'),
+      'empty_reason':None if output else ('availability_not_verified' if intent.platform_required else 'filters_too_restrictive' if any([intent.genres,intent.exclude_genres,intent.max_minutes,intent.moods,intent.languages,intent.min_year,intent.max_year,intent.min_public_rating is not None]) else 'catalog_exhausted'),
       'region':s.discovery_region,'language':s.discovery_language,'mood_mapping':'genres-v1','exploration_share':0.2}
 
 
+def catalog_preferences(intent,prefs):
+    values={k:getattr(prefs,k) for k in ('min_year','max_year','min_public_rating') if getattr(intent,k) is None and k not in intent.catalog_filter_overrides}
+    try:return DiscoveryIntent.model_validate({**intent.model_dump(mode='json'),**values})
+    except ValueError:raise HTTPException(422,detail={'code':'conflicting_catalog_filters','message':'Rivedi gli anni della ricerca e delle preferenze.'}) from None
+
+
 def effective_intent(intent,prefs):
+    intent=catalog_preferences(intent,prefs)
     from app.discovery.genres import genre_keys
     blocked={name for name in prefs.blocked_genres if not any(genre_keys(name)&genre_keys(o) for o in intent.override_blocked_genres)}
     return intent.model_copy(update={'exclude_genres':list(dict.fromkeys([*intent.exclude_genres,*blocked]))})

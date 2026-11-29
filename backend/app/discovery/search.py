@@ -8,7 +8,7 @@ from app.config.beta import storage_types
 from app.services.external_clients import ExternalApiClient
 
 def facts(card):
-    fields=['id','title','content_type','release_year','genres','description','runtime_minutes','episode_runtime_minutes','language','availability']
+    fields=['id','title','content_type','release_year','genres','description','runtime_minutes','episode_runtime_minutes','language','availability','audience_rating','audience_rating_source']
     result={k:card.get(k) for k in fields};result['description']=(result['description'] or '')[:450]
     result['availability']=[{k:o.get(k) for k in ['name','mode','region','checked_at','source']} for o in (result['availability'] or [])[:5]]
     return dict(result,source='catalogo locale',proposable=True)
@@ -44,19 +44,24 @@ async def candidates(db,query,intent,limit=8,user_id=None):
         intent=effective_intent(intent,await preferences(db,user_id))
     tokens=[t for t in re.findall(r'[a-zà-ÿ0-9]+',query.casefold()) if len(t)>3][:16]
     terms=' | '.join(tokens) or 'film';settings=get_settings()
+    from app.discovery.store import capabilities
+    from app.discovery.eligibility import proposable_sql
+    allowed=proposable_sql((await capabilities(db))['guided_ready'])
     sql="""SELECT c.id FROM content c LEFT JOIN movie_details m ON m.content_id=c.id LEFT JOIN series_details s ON s.content_id=c.id
       WHERE c.type=ANY(:types) AND c.is_adult=false AND c.cover_url IS NOT NULL AND c.release_date<=CURRENT_DATE
       AND (CAST(:minutes AS integer) IS NULL OR CASE WHEN c.type='movie' THEN m.runtime_minutes ELSE s.episode_runtime_minutes END<=:minutes)
       AND (CAST(:min_year AS integer) IS NULL OR extract(year FROM c.release_date)>=:min_year)
       AND (CAST(:max_year AS integer) IS NULL OR extract(year FROM c.release_date)<=:max_year)
+      AND (CAST(:min_public_rating AS float) IS NULL OR (c.source='tmdb' AND c.rating_count>0 AND c.average_rating BETWEEN :min_public_rating AND 10))
       AND (cardinality(CAST(:languages AS text[]))=0 OR c.original_language=ANY(:languages))
       AND (cardinality(CAST(:genres AS text[]))=0 OR EXISTS(SELECT 1 FROM content_genres cg JOIN genres g ON g.id=cg.genre_id WHERE cg.content_id=c.id AND lower(g.name)=ANY(:genres)))
       AND NOT EXISTS(SELECT 1 FROM content_genres cg JOIN genres g ON g.id=cg.genre_id WHERE cg.content_id=c.id AND lower(g.name)=ANY(:excluded_genres))
       AND NOT(c.id=ANY(CAST(:excluded_ids AS uuid[])))
       AND (NOT :platform_required OR EXISTS(SELECT 1 FROM content_providers cp WHERE cp.content_id=c.id AND cp.provider_id=ANY(CAST(:providers AS uuid[])) AND cp.region_code=:region AND cp.availability_type=ANY(:modes) AND cp.data_source='tmdb/justwatch' AND cp.checked_at<=now() AND cp.checked_at>=now()-CAST(:age AS integer)*interval '1 day'))
-      AND (CAST(:user AS uuid) IS NULL OR (NOT EXISTS(SELECT 1 FROM watchlist w WHERE w.user_id=:user AND w.content_id=c.id) AND NOT EXISTS(SELECT 1 FROM swipes sw WHERE sw.user_id=:user AND sw.content_id=c.id AND (sw.decision_kind IS DISTINCT FROM 'not_now' OR sw.updated_at>now()-interval '24 hours'))))
+      AND (CAST(:user AS uuid) IS NULL OR ("""+allowed+"""))
       ORDER BY ts_rank(to_tsvector('simple',concat_ws(' ',c.title,c.original_title,c.description,(SELECT string_agg(g.name,' ') FROM content_genres cg JOIN genres g ON g.id=cg.genre_id WHERE cg.content_id=c.id))),to_tsquery('simple',:terms)) DESC,c.rating_count DESC NULLS LAST,c.id LIMIT :limit"""
     params={'types':list(storage_types(intent.category)),'minutes':intent.max_minutes,'terms':terms,'limit':limit,'min_year':intent.min_year,'max_year':intent.max_year,'languages':intent.languages,'genres':genre_aliases(intent.genres),'excluded_genres':genre_aliases(intent.exclude_genres),'excluded_ids':intent.excluded_content_ids,'platform_required':intent.platform_required,'providers':intent.platform_ids,'region':settings.discovery_region,'modes':intent.availability_modes,'age':settings.discovery_availability_max_days,'user':user_id}
+    params['min_public_rating']=intent.min_public_rating
     sql=CATALOG_SELECT+sql[sql.index('      WHERE'):]
     rows=(await db.execute(text(sql),params)).mappings().all()
     return [facts(card) for _,card in serialize_rows(rows)]

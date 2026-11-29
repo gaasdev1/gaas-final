@@ -38,3 +38,5 @@ coverage/
 # Controlled ingestion checkpoints and Supabase CLI cache
 gaas-tmdb-checkpoint*.json*
 backend/supabase/.temp/
+
+!frontend/.env.release.example

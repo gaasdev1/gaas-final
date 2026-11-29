@@ -34,7 +34,7 @@ async def active_session(category:str=Query(min_length=2),user:Profile=Depends(c
 
 @router.get('/{session_id}')
 async def get_session(session_id:UUID,user:Profile=Depends(current_user),db=Depends(get_db)):
-    await guided.require_ready(db);return await guided.public(db,await guided.read(db,user.id,session_id))
+    await guided.require_ready(db);return await guided.public(db,await guided.read(db,user.id,session_id,snapshot=True))
 
 @router.post('/{session_id}/finish')
 async def finish(session_id:UUID,user:Profile=Depends(current_user),db=Depends(get_db)):

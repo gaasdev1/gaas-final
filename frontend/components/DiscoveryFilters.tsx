@@ -1,3 +1,6 @@
+import {CatalogFilterControls} from './CatalogFilterControls';
+import {catalogFilterError,catalogFilterOverrides} from '@/services/catalog-filters';
+import {Text,TextInput} from '@/components/Typography';
 import {genreOptions,genreSelected,toggleGenre,uniqueGenres,genresOverlap} from '@/services/genres';
 import {PlatformSelector} from './PlatformSelector';
 import {genreLabel,visual as v} from '@/config/visual';
@@ -5,7 +8,7 @@ import {uiStyles} from '@/components/MobileUI';
 import {theme as ui} from '@/config/theme';
 import { useEffect,useState } from 'react';
 
-import { Pressable,StyleSheet,Text,TextInput,View } from 'react-native';
+import { Pressable,StyleSheet,View } from 'react-native';
 
 import type { DiscoveryConfig,DiscoveryIntent } from '@/services/discovery';
 
@@ -19,7 +22,7 @@ const toggle=(list:string[],value:string)=>list.includes(value)?list.filter(v=>v
 
 export function intentSummary(intent:DiscoveryIntent,platforms:{id:string;name:string}[]=[])  {
 
-  return [intent.category==='movie'?'Film':'Serie TV',...intent.moods,intent.max_minutes?`max ${intent.max_minutes} min${intent.category==='tv'?' / episodio':''}`:'',intent.min_year||intent.max_year?`Anni ${intent.min_year??'qualsiasi'}–${intent.max_year??'oggi'}`:'',uniqueGenres(intent.genres).map(genreLabel).join(', '),intent.exclude_genres.length?'Escludi: '+uniqueGenres(intent.exclude_genres).map(genreLabel).join(', '):'',intent.platform_required?'Su '+(intent.platform_ids.map(id=>platforms.find(p=>p.id===id)?.name).filter(Boolean).join(', ')||'piattaforme selezionate'):'Qualsiasi piattaforma',intent.personalization==='explore'?'Fuori dai gusti abituali':'',intent.languages.map(code=>({ko:'Lingua coreana',ja:'Lingua giapponese',it:'Lingua italiana',en:'Lingua inglese'}[code]||'Lingua '+code)).join(', '),intent.popularity==='less_known'?'Meno conosciuti':''].filter(Boolean).join(' · ');
+  return [intent.category==='movie'?'Film':'Serie TV',...intent.moods,intent.min_public_rating!=null?`Voto pubblico ≥ ${intent.min_public_rating}/10`:'',intent.max_minutes?`max ${intent.max_minutes} min${intent.category==='tv'?' / episodio':''}`:'',intent.min_year||intent.max_year?`Anni ${intent.min_year??'qualsiasi'}–${intent.max_year??'oggi'}`:'',uniqueGenres(intent.genres).map(genreLabel).join(', '),intent.exclude_genres.length?'Escludi: '+uniqueGenres(intent.exclude_genres).map(genreLabel).join(', '):'',intent.platform_required?'Su '+(intent.platform_ids.map(id=>platforms.find(p=>p.id===id)?.name).filter(Boolean).join(', ')||'piattaforme selezionate'):'Qualsiasi piattaforma',intent.personalization==='explore'?'Fuori dai gusti abituali':'',intent.languages.map(code=>({ko:'Lingua coreana',ja:'Lingua giapponese',it:'Lingua italiana',en:'Lingua inglese'}[code]||'Lingua '+code)).join(', '),intent.popularity==='less_known'?'Meno conosciuti':''].filter(Boolean).join(' · ');
 
 }
 
@@ -33,7 +36,7 @@ export function DiscoveryFilters({intent,config,busy,onApply,onReset}:{intent:Di
 
   function choices(values:{key:string;label:string;aliases?:string[]}[],selected:string[],change:(values:string[])=>void) {return <View style={s.wrap}>{values.map(entry=><Pressable accessibilityRole="button" accessibilityState={{selected:(entry.aliases?genreSelected(selected,entry.key):selected.includes(entry.key)),disabled:busy}} key={entry.key} disabled={busy} onPress={()=>change(entry.aliases?toggleGenre(selected,entry.key):toggle(selected,entry.key))} style={[s.chip,(entry.aliases?genreSelected(selected,entry.key):selected.includes(entry.key))&&s.selected]}><Text style={s.text}>{entry.label}</Text></Pressable>)}</View>;}
 
-  async function apply() {const value=minutes?Number(minutes):null;if(value!==null&&(!Number.isInteger(value)||value<5||value>360)){setError('La durata deve essere tra 5 e 360 minuti.');return;}if(genresOverlap(draft.genres,draft.exclude_genres)){setError('Un genere è incluso e anche escluso: rivedi le selezioni.');return;}if(draft.platform_required&&!draft.platform_ids.length){setError('Scegli una piattaforma o rimuovi il vincolo obbligatorio.');return;}if(!draft.availability_modes.length){setError('Scegli una modalità di disponibilità.');return;}setError('');await onApply({...draft,max_minutes:value});}
+  async function apply() {const problem=catalogFilterError(draft);if(problem){setError(problem);return;}const value=minutes?Number(minutes):null;if(value!==null&&(!Number.isInteger(value)||value<5||value>360)){setError('La durata deve essere tra 5 e 360 minuti.');return;}if(genresOverlap(draft.genres,draft.exclude_genres)){setError('Un genere è incluso e anche escluso: rivedi le selezioni.');return;}if(draft.platform_required&&!draft.platform_ids.length){setError('Scegli una piattaforma o rimuovi il vincolo obbligatorio.');return;}if(!draft.availability_modes.length){setError('Scegli una modalità di disponibilità.');return;}setError('');await onApply({...draft,max_minutes:value,catalog_filter_overrides:catalogFilterOverrides(draft.catalog_filter_overrides)});}
 
   return <View style={s.panel}>
 
@@ -51,6 +54,7 @@ export function DiscoveryFilters({intent,config,busy,onApply,onReset}:{intent:Di
 
     <TextInput accessibilityLabel="Durata massima" keyboardType="number-pad" value={minutes} onChangeText={setMinutes} editable={!busy} style={s.input}/>
 
+    <CatalogFilterControls value={draft} onChange={patch} disabled={busy}/>
     <Text style={s.text}>Le tue piattaforme</Text><PlatformSelector platforms={config.vocabulary.platforms} selected={draft.platform_ids} region={config.region} disabled={busy} onChange={platform_ids=>patch({platform_ids,...(!platform_ids.length?{platform_required:false}:{})})}/>
 
     <Pressable accessibilityRole="button" disabled={busy} onPress={()=>patch({platform_required:!draft.platform_required})} style={s.chip}><Text style={s.text}>{draft.platform_required?'✓ Solo piattaforme selezionate':'Piattaforme come preferenza flessibile'}</Text></Pressable>

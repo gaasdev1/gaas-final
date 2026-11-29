@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),ts=require('typescript');
-function load(file,resolve){const name=path.resolve(__dirname,'..',file),m=new Module(name);m.paths=Module._nodeModulePaths(path.dirname(name));const normal=m.require.bind(m);m.require=n=>resolve?.(n)??normal(n);m._compile(ts.transpileModule(fs.readFileSync(name,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,name);return m.exports;}
+function load(file,resolve){const name=path.resolve(__dirname,'..',file),m=new Module(name);m.paths=Module._nodeModulePaths(path.dirname(name));const normal=m.require.bind(m);m.require=n=>n==='@/services/discovery-layout'?load('services/discovery-layout.ts'):n==='@/services/poster-source'?require('./poster-support.cjs'):n==='@/services/for-you-reasons'?require('./poster-support.cjs'):n==='@/components/Typography'?{Text:'text',TextInput:'input'}:n==='@/components/AnimatedTypography'?{AnimatedText:'text'}:resolve?.(n)??normal(n);m._compile(ts.transpileModule(fs.readFileSync(name,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,name);return m.exports;}
 const geometry=load('services/cinematic-motion.ts');
 test('optional departure measurement never blocks opening, ignores stale scopes and tolerates missing geometry',async()=>{
  let resolve,applied=0,current=true;const pending=new Promise(r=>{resolve=r;});
@@ -9,7 +9,7 @@ test('optional departure measurement never blocks opening, ignores stale scopes 
  geometry.observeDeparture(Promise.resolve({x:0,y:0,width:200,height:300}),()=>true,()=>applied++);await Promise.resolve();assert.equal(applied,1);
 });
 test('Match is measured against its bounded container, preserves poster proportions and settles the Y overshoot',()=>{
- for(const width of [288,358,404,520]){const start=geometry.matchSurface(0,width),end=geometry.matchSurface(1750,width);assert.equal(start.width,width*.88);assert(end.width<=width*.65&&end.width>=width*.55);assert.equal(end.height,end.hero*1.5);assert.equal(start.rotation,25);assert.equal(end.rotation,0);assert.equal(end.y,0);assert.equal(end.radius,14);const phases=Array.from({length:101},(_,i)=>geometry.matchSurface(i*17.5,width));assert(phases.some(x=>x.rotation<-7));assert(phases.every(x=>x.width<=width&&x.rotation>=-8&&x.rotation<=25));assert.deepEqual(geometry.matchSurface(0,width,true),end);}
+ for(const width of [288,358,404,520]){const start=geometry.matchSurface(0,width),end=geometry.matchSurface(1750,width);assert.equal(start.width,width*.88);assert(end.width<=Math.min(360,width*.9)&&end.width>=width*.65);assert.equal(end.height,end.hero*1.5);assert.equal(start.rotation,25);assert.equal(end.rotation,0);assert.equal(end.y,0);assert.equal(end.radius,14);const phases=Array.from({length:101},(_,i)=>geometry.matchSurface(i*17.5,width));assert(phases.some(x=>x.rotation<-7));assert(phases.every(x=>x.width<=width&&x.rotation>=-8&&x.rotation<=25));assert.deepEqual(geometry.matchSurface(0,width,true),end);}
 });
 const presentation=load('services/presentation-events.ts');
 const onboarding=load('services/onboarding-presentation.ts',n=>n==='./presentation-events'?presentation:n==='@/config/categories'?{onboardingWeights:values=>({movie:values.includes('movie')?1:0,tv:values.includes('tv')?1:0})}:undefined);
@@ -68,4 +68,12 @@ test('completion uses flowing capsules for large text or long declared labels',(
  const tree=h.render(m=>m.OnboardingCompletion({genres:['Una preferenza storica molto lunga'],categories:['movie'],onContinue:()=>{}}));
  const scene=tree.props.children[0];assert.equal(scene.props.style.height,undefined);
  const shapes=[].concat(scene.props.children);assert.equal(shapes.length,2);assert(shapes.every(n=>n.props.large===true));h.unmount();
+});
+
+
+test('Per te prefers the portrait rather than enlarging a landscape image into a portrait',()=>{
+ const h=hookHarness('components/ForYouPage.tsx');const item={id:'TEST_ARTWORK',title:'TEST',genres:[],image_url:'https://portrait.example/poster.jpg',banner_url:'https://landscape.example/backdrop.jpg'};
+ const tree=h.render(m=>m.ForYouPage({item,index:0,total:15,height:620,busy:false,saved:false,onOpen:()=>{},onReason:()=>{},onSave:()=>{}}));
+ const nodes=n=>!n||typeof n!=='object'?[]:[n,...[].concat(n.props?.children??[]).flat().flatMap(nodes)];
+ assert.equal(nodes(tree).find(n=>n.type==='image').props.source.uri,item.image_url);h.unmount();
 });

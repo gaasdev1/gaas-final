@@ -1,5 +1,6 @@
+import {Text} from '@/components/Typography';
 import {VaultMotionTarget} from './CinematicMotion';
-import {View,Text,Pressable} from 'react-native';
+import {View,Pressable} from 'react-native';
 import {Compass,Sparkles,Bookmark,User} from 'lucide-react-native';
 import {visual as v} from '@/config/visual';
 import {useEffect} from 'react';

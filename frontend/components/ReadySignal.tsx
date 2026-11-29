@@ -1,5 +1,6 @@
+import {Text} from '@/components/Typography';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {Text,View} from 'react-native';
+import {View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {visual as v} from '@/config/visual';

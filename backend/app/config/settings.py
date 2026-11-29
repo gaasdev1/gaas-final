@@ -7,6 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_env: str = "development"
     app_name: str = "Gaas"
+    cors_origins: list[str] = ['*']
     api_base_url: str = "http://localhost:8000"
 
     database_url: str = "postgresql+asyncpg://gaas:gaas@localhost:5432/gaas"
@@ -27,6 +28,7 @@ class Settings(BaseSettings):
     supabase_service_role_key: str | None = None
     supabase_auth_timeout_seconds: float = 10
     auth_redirect_url: str | None = None
+    auth_native_redirect_url: str | None = None
     database_ssl: bool = False
 
     jwt_secret_key: str = "change-me"
@@ -45,6 +47,8 @@ class Settings(BaseSettings):
     match_minimum_interests: int = Field(default=2,ge=1,le=100)
     discovery_chat_operations_enabled: bool = False
     match_coherence: float = Field(default=.6,gt=0,le=1)
+    match_readiness_policy: Literal['dimensions-v2','candidate-support-v1','candidate-support-v2'] = 'candidate-support-v2'
+    match_compatibility_policy: Literal['legacy','compatibility-v2'] = 'legacy'
     discovery_language: str = "it-IT"
     discovery_region: str = "IT"
     discovery_ai_timeout_seconds: float = 25
@@ -79,6 +83,10 @@ class Settings(BaseSettings):
     def validate_production_secrets(self) -> "Settings":
         if self.app_env.lower() in {"production", "prod"} and self.jwt_secret_key.startswith("change-me"):
             raise ValueError("JWT_SECRET_KEY must be set to a strong secret in production")
+        if self.auth_native_redirect_url and self.auth_native_redirect_url!='gaas://auth/callback':raise ValueError('Native callback must use the registered GAAS route')
+        if self.app_env.lower() in {'production','prod'}:
+            if '*' in self.cors_origins:raise ValueError('Production CORS origins must be explicit')
+            if self.database_create_tables or not self.database_ssl_verify:raise ValueError('Production requires verified TLS and explicit migrations')
         return self
 
 

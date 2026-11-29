@@ -1,3 +1,4 @@
+import {visual as v} from '@/config/visual';
 import { PropsWithChildren } from 'react';
 import { StyleSheet, View, ViewStyle } from 'react-native';
 
@@ -10,7 +11,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: '#181C24'
+    borderColor: v.colors.border,
+    backgroundColor: v.colors.surface
   }
 });

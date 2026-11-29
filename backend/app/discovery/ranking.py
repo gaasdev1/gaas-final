@@ -4,6 +4,7 @@ Mood map v1 is a documented heuristic over catalog genres, never an emotional fa
 One item in every five is an exploration pick. No provider/model calls here.
 """
 import hashlib
+import heapq
 from datetime import date, datetime, timezone, timedelta
 from app.discovery.contracts import DiscoveryIntent
 from app.recommendation.engine import IntentProfile, compatibility_score
@@ -41,6 +42,9 @@ def hard_match(card: dict, intent: DiscoveryIntent, region: str, max_age_days: i
     year = card.get('release_year')
     if intent.min_year and (not year or year < intent.min_year): return False
     if intent.max_year and (not year or year > intent.max_year): return False
+    if intent.min_public_rating is not None:
+        rating=card.get('audience_rating')
+        if rating is None or not 0<=rating<=10 or rating<intent.min_public_rating:return False
     if intent.languages and card.get('language') not in intent.languages: return False
     if intent.platform_required:
         wanted = {str(value) for value in intent.platform_ids}
@@ -75,6 +79,11 @@ def order_candidates(entries, intent, preference, seed, seen=(), learned=None):
         tie = hashlib.sha256(f'{seed}:{card["id"]}'.encode()).hexdigest()
         scored.append((base, tie, card))
     scored.sort(key=lambda entry: (-entry[0], entry[1]))
+    # Exploration priority depends only on the seed hash. Avoid recomputing
+    # genre/franchise penalties over the entire remaining catalog every fifth pick.
+    exploration_heap = [(entry[1], index, entry) for index, entry in enumerate(scored)]
+    heapq.heapify(exploration_heap)
+    remaining = {entry[2]['id'] for entry in scored}
     result = []; recent_genres = []; recent_titles = []
     while scored:
         exploration = len(result) % 5 == 4
@@ -85,7 +94,13 @@ def order_candidates(entries, intent, preference, seed, seen=(), learned=None):
             franchise = card['title'].split(':')[0].casefold()
             penalty = 18 * recent_genres[-3:].count(lead) + 30 * recent_titles[-4:].count(franchise)
             return ((-int(tie, 16)) if exploration else score - penalty, tie)
-        chosen = max(window, key=priority); scored.remove(chosen)
+        if exploration:
+            while exploration_heap[0][2][2]['id'] not in remaining:
+                heapq.heappop(exploration_heap)
+            chosen = heapq.heappop(exploration_heap)[2]
+        else:
+            chosen = max(window, key=priority)
+        scored.remove(chosen); remaining.remove(chosen[2]['id'])
         card = chosen[2]; result.append(str(card['id']))
         recent_genres.append((card.get('genres') or [''])[0]); recent_titles.append(card['title'].split(':')[0].casefold())
     return result

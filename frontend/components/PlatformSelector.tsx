@@ -1,6 +1,7 @@
+import {Text} from '@/components/Typography';
 import {MotionChoice} from './MotionChoice';
 import {useState} from 'react';
-import {View,Text} from 'react-native';
+import {View} from 'react-native';
 import {Chip,QuietAction,uiStyles as s} from './MobileUI';
 import {featured,platformGroups,platformName,togglePlatform,type PlatformChoice} from '@/config/platforms';
 export function PlatformSelector({platforms,selected,onChange,disabled=false,animated=false,region=platforms[0]?.region??'IT'}:{platforms:PlatformChoice[];selected:string[];onChange:(ids:string[])=>void;disabled?:boolean;animated?:boolean;region?:string}){

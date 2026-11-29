@@ -1,6 +1,8 @@
+import {visual as brand} from '@/config/visual';
+import {Text} from '@/components/Typography';
 import { Link } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowRight, Sparkles } from 'lucide-react-native';
 import { AuthGate } from '@/components/AuthGate';
@@ -37,7 +39,7 @@ function Splash() {
       <View style={styles.shell}>
         <View style={styles.top}>
           <View style={styles.mark}>
-            <Sparkles color="#D6FF3F" size={17} />
+            <Sparkles color={brand.colors.accent} size={17} />
           </View>
           <View>
             <Text style={styles.logo}>GAAS</Text>
@@ -70,7 +72,7 @@ function Splash() {
           <Link href="/login?mode=register" asChild>
             <Pressable style={styles.cta}>
               <Text style={styles.ctaText}>Crea il tuo account</Text>
-              <ArrowRight color="#0F1115" size={18} />
+              <ArrowRight color={brand.colors.background} size={18} />
             </Pressable>
           </Link>
           <Link href="/login" asChild>
@@ -85,25 +87,25 @@ function Splash() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#0F1115', overflow: 'hidden' },
+  screen: { flex: 1, backgroundColor: brand.colors.background, overflow: 'hidden' },
   ambient: { position: 'absolute', top: -80, left: -80, right: -80, height: 380 },
   shell: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center', justifyContent: 'space-between', padding: 24, paddingTop: 34, paddingBottom: 24 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   mark: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(214,255,63,0.10)', borderWidth: 1, borderColor: 'rgba(214,255,63,0.22)' },
-  logo: { color: '#F5F5F5', fontSize: 16, fontWeight: '900', letterSpacing: 0 },
-  kicker: { color: '#7D8491', fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
+  logo: { color: brand.colors.text, fontSize: 16, fontWeight: '900', letterSpacing: 0 },
+  kicker: { color: brand.colors.muted, fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
   hero: { gap: 18 },
-  title: { color: '#F5F5F5', fontSize: 54, lineHeight: 58, fontWeight: '900', letterSpacing: 0 },
-  copy: { color: '#B8BCC6', fontSize: 16, lineHeight: 24, maxWidth: 430, fontWeight: '700' },
-  intentBubble: { gap: 8, padding: 16, borderRadius: 18, backgroundColor: 'rgba(29,34,43,0.70)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  intentLabel: { color: '#7D8491', fontSize: 10, fontWeight: '900', textTransform: 'uppercase' },
-  intentText: { color: '#F5F5F5', fontSize: 18, lineHeight: 24, fontWeight: '900' },
+  title: { color: brand.colors.text, fontSize: 54, lineHeight: 58, fontWeight: '900', letterSpacing: 0 },
+  copy: { color: brand.colors.muted, fontSize: 16, lineHeight: 24, maxWidth: 430, fontWeight: '700' },
+  intentBubble: { gap: 8, padding: 16, borderRadius: 18, backgroundColor: brand.colors.surface, borderWidth: 1, borderColor: brand.colors.border },
+  intentLabel: { color: brand.colors.muted, fontSize: 10, fontWeight: '900', textTransform: 'uppercase' },
+  intentText: { color: brand.colors.text, fontSize: 18, lineHeight: 24, fontWeight: '900' },
   bottom: { gap: 12 },
   promiseRow: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center', paddingBottom: 3 },
-  promise: { color: '#B8BCC6', fontSize: 12, fontWeight: '900', textTransform: 'uppercase' },
-  promiseDot: { color: '#D6FF3F', fontSize: 12, fontWeight: '900' },
-  cta: { minHeight: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 9, backgroundColor: '#D6FF3F', paddingHorizontal: 18 },
-  ctaText: { color: '#0F1115', fontSize: 15, fontWeight: '900', textAlign: 'center' },
-  secondary: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(29,34,43,0.56)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  secondaryText: { color: '#F5F5F5', fontWeight: '900' }
+  promise: { color: brand.colors.muted, fontSize: 12, fontWeight: '900', textTransform: 'uppercase' },
+  promiseDot: { color: brand.colors.accent, fontSize: 12, fontWeight: '900' },
+  cta: { minHeight: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 9, backgroundColor: brand.colors.accent, paddingHorizontal: 18 },
+  ctaText: { color: brand.colors.background, fontSize: 15, fontWeight: '900', textAlign: 'center' },
+  secondary: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.colors.raised, borderWidth: 1, borderColor: brand.colors.border },
+  secondaryText: { color: brand.colors.text, fontWeight: '900' }
 });

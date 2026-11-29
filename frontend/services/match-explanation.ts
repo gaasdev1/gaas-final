@@ -4,6 +4,7 @@ import {genreKeys,genreLabel,uniqueGenres} from './genres';
 
 // Presentation only: never changes scores, eligibility or stored explanations.
 export function matchExplanation(card:Content,intent?:DiscoveryIntent){
+ if(card.affinity?.compatibility?.version==='compatibility-v2')return card.affinity.compatibility.reasons.join(' · ');
  const facts:string[]=[];
  if(intent){
   const requested=new Set(intent.genres.flatMap(genreKeys));

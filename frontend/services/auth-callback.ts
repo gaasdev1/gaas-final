@@ -6,6 +6,7 @@ export class InvalidAuthLink extends Error {}
 // Never return the source URL or provider error text in exceptions or diagnostics.
 export function parseAuthCallback(url: string, now = Date.now()): { kind: 'recovery' | 'signup'; session: AuthSession } {
   const parsed = new URL(url);
+  if(!((['http:','https:'].includes(parsed.protocol)&&parsed.pathname==='/auth/callback')||(parsed.protocol==='gaas:'&&parsed.hostname==='auth'&&parsed.pathname==='/callback')))throw new InvalidAuthLink();
   const values = new URLSearchParams(parsed.hash.slice(1));
   const kind = values.get('type');
   if (parsed.searchParams.has('code') || values.has('error') || parsed.searchParams.has('error') || !['recovery', 'signup'].includes(kind || '')) throw new InvalidAuthLink();

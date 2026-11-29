@@ -19,19 +19,91 @@ CATALOG_SELECT="""SELECT c.*,m.runtime_minutes,s.episode_runtime_minutes,
       FROM content c LEFT JOIN movie_details m ON m.content_id=c.id LEFT JOIN series_details s ON s.content_id=c.id
 """
 
-async def catalog_cards(db, ids=None, *, intent=None):
-    started=perf_counter()
-    if ids is not None and not ids:return []
-    sql=CATALOG_SELECT+' WHERE c.type=ANY(:types)'
+def catalog_query(ids=None, *, intent=None, ranking=False):
+    # Public cards retain their original query and offer ordering. Ranking only
+    # transfers the fields consumed by hard_match/features/rank, not rich cards.
+    fields='c.id,c.type,c.title,c.cover_url,c.release_date,c.original_language,c.popularity_score,c.average_rating,c.rating_count,c.source,c.is_adult'
+    sql=(('SELECT '+fields+',m.runtime_minutes,s.episode_runtime_minutes FROM content c '
+      'LEFT JOIN movie_details m ON m.content_id=c.id LEFT JOIN series_details s ON s.content_id=c.id') if ranking else CATALOG_SELECT)+' WHERE c.type=ANY(:types)'
     params={'types':list(ACTIVE_STORAGE_TYPES)}
     if intent is not None:
         from app.config.beta import canonical_category
         params['types']=[kind for kind in ACTIVE_STORAGE_TYPES if canonical_category(kind)==intent.category]
+        if intent.min_year is not None:sql+=' AND c.release_date>=make_date(:min_year,1,1)';params['min_year']=intent.min_year
+        if intent.max_year is not None:sql+=' AND c.release_date<=make_date(:max_year,12,31)';params['max_year']=intent.max_year
+        if intent.min_public_rating is not None:
+            sql+=" AND c.source='tmdb' AND c.rating_count>0 AND c.average_rating>=:min_public_rating AND c.average_rating<=10"
+            params['min_public_rating']=intent.min_public_rating
         if intent.max_minutes:
             column='s.episode_runtime_minutes' if intent.category=='tv' else 'm.runtime_minutes'
             sql+=' AND '+column+'<=:max_minutes';params['max_minutes']=intent.max_minutes
     if ids is not None:sql+=' AND c.id=ANY(:ids)';params['ids']=ids
     sql+=' ORDER BY c.id LIMIT 10000'
+    if not ranking:return sql,params
+    # Offer details are irrelevant when availability is not a hard constraint.
+    offers="'[]'::jsonb"
+    if intent.platform_required:
+        offers="""COALESCE((SELECT jsonb_agg(jsonb_build_object(
+          'provider_id',p.id::text,'name',p.name,'catalog_id',p.tmdb_id,
+          'region',cp.region_code,'mode',cp.availability_type,'url',cp.url,
+          'checked_at',cp.checked_at,'source',cp.data_source))
+          FROM content_providers cp JOIN providers p ON p.id=cp.provider_id
+          WHERE cp.content_id=c.id),'[]'::jsonb)"""
+    return """WITH selected AS MATERIALIZED ("""+sql+"""),
+      genre_values AS (
+        SELECT cg.content_id,jsonb_agg(g.name ORDER BY g.name) names
+        FROM content_genres cg JOIN selected c ON c.id=cg.content_id
+        JOIN genres g ON g.id=cg.genre_id GROUP BY cg.content_id),
+      tag_values AS (
+        SELECT ct.content_id,jsonb_agg(t.name ORDER BY t.name) names
+        FROM content_tags ct JOIN selected c ON c.id=ct.content_id
+        JOIN tags t ON t.id=ct.tag_id GROUP BY ct.content_id)
+      SELECT c.*,COALESCE(g.names,'[]'::jsonb) genre_names,
+        COALESCE(t.names,'[]'::jsonb) tag_names,"""+offers+""" saved_offers
+      FROM selected c LEFT JOIN genre_values g ON g.content_id=c.id
+      LEFT JOIN tag_values t ON t.content_id=c.id ORDER BY c.id""",params
+
+
+def current_offers(offers,settings,now):
+    result=[]
+    for offer in offers:
+        checked=datetime.fromisoformat(offer['checked_at']) if offer['checked_at'] else None
+        if offer['source']=='tmdb/justwatch' and offer['region']==settings.discovery_region and checked and now-timedelta(days=settings.discovery_availability_max_days)<=checked<=now:
+            result.append(offer)
+    return result
+
+
+def audience_rating(row):
+    value=row.get('average_rating')
+    if row.get('source')!='tmdb' or not (row.get('rating_count') or 0)>0 or value is None:return None
+    value=float(value)
+    return value if 0<=value<=10 else None
+
+
+async def ranking_cards(db,*,intent,ids=None):
+    from app.config.beta import canonical_category
+    if ids is not None and not ids:return []
+    started=perf_counter();sql,params=catalog_query(ids,intent=intent,ranking=True)
+    rows=(await db.execute(text(sql),params)).mappings().all()
+    settings=get_settings();now=datetime.now(timezone.utc);cards=[]
+    for row in rows:
+        released=row['release_date']
+        cards.append({'id':str(row['id']),'title':row['title'],'content_type':canonical_category(row['type']),
+          'genres':row['genre_names'],'tags':row['tag_names'],'image_url':row['cover_url'],
+          'release_date':released.isoformat() if released else None,'release_year':released.year if released else None,
+          'runtime_minutes':row['runtime_minutes'],'episode_runtime_minutes':row['episode_runtime_minutes'],
+          'language':row['original_language'],'popularity':float(row['popularity_score'] or 0),'rating':float(row['average_rating'] or 0),'is_adult':row['is_adult'],
+          'audience_rating':audience_rating(row),'audience_rating_source':'TMDB' if audience_rating(row) is not None else None,
+          'availability':current_offers(row['saved_offers'],settings,now)})
+    record=timings.get()
+    if record is not None:record['catalog']=record.get('catalog',0)+(perf_counter()-started)*1000
+    return cards
+
+
+async def catalog_cards(db, ids=None, *, intent=None):
+    started=perf_counter()
+    if ids is not None and not ids:return []
+    sql,params=catalog_query(ids,intent=intent)
     rows=(await db.execute(text(sql),params)).mappings().all()
     result=serialize_rows(rows)
     record=timings.get()
@@ -40,6 +112,11 @@ async def catalog_cards(db, ids=None, *, intent=None):
 
 
 def serialize_rows(rows):
+    from app.discovery.timing import span
+    with span('serialization'):return _serialize_rows(rows)
+
+
+def _serialize_rows(rows):
     from types import SimpleNamespace
     from app.config.beta import canonical_category
     settings=get_settings();now=datetime.now(timezone.utc);result=[]
@@ -52,15 +129,12 @@ def serialize_rows(rows):
         content.release_year=row['release_date'].year if row['release_date'] else None
         content.external_url=row['official_url'] or row['preview_url'];content.language=row['original_language']
         card=ContentOut.model_validate(content).model_dump(mode='json')
-        current_offers=[]
-        for offer in row['saved_offers']:
-            checked=datetime.fromisoformat(offer['checked_at']) if offer['checked_at'] else None
-            if offer['source']=='tmdb/justwatch' and offer['region']==settings.discovery_region and checked and now-timedelta(days=settings.discovery_availability_max_days)<=checked<=now:
-                current_offers.append(offer)
+        offers=current_offers(row['saved_offers'],settings,now)
         card.update(runtime_minutes=row['runtime_minutes'],episode_runtime_minutes=row['episode_runtime_minutes'],is_adult=row['is_adult'],
           release_date=row['release_date'].isoformat() if row['release_date'] else None,language=row['original_language'],country=row['country_code'],
-          series_status=row['status'],availability=current_offers,availability_status='verified' if current_offers else 'unknown',
+          series_status=row['status'],availability=offers,availability_status='verified' if offers else 'unknown',
           catalog_updated_at=row['updated_at'].isoformat() if isinstance(row.get('updated_at'),datetime) else row.get('updated_at'),
+          audience_rating=audience_rating(row),audience_rating_source='TMDB' if audience_rating(row) is not None else None,
           compatibility_score=None,confidence_score=None,community_signal=None,ai_reason=None)
         result.append((content,card))
     return result

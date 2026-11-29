@@ -1,6 +1,6 @@
 // reveal is the shared scene timeline; revealDuration is its playback time in ms.
 // Presentation geometry only. Gesture acceptance and domain state live elsewhere.
-export const cinematic={returnSpring:{stiffness:250,damping:23,mass:.8},exit:260,travel:440,reveal:1750,revealDuration:3000};
+export const cinematic={returnSpring:{stiffness:250,damping:23,mass:.8},exit:260,travel:680,reveal:1800,revealDuration:3000,revealHold:1400,revealExit:360};
 export function swipePresentation(dx:number,dy=0,reduced=false){
  'worklet';
  const p=Math.max(-1,Math.min(1,dx/160)),strength=Math.abs(p);
@@ -29,7 +29,7 @@ export function matchFrame(elapsed:number,reduced=false){
 }
 export function matchSurface(elapsed:number,available:number,reduced=false){
  'worklet';
- const width=Math.max(1,available),surface=width*.88,hero=Math.min(300,width*.62),f=matchFrame(elapsed,reduced),p=1-Math.pow(1-f.morph,3);
+ const width=Math.max(1,available),surface=width*.88,hero=Math.min(360,width*.88),f=matchFrame(elapsed,reduced),p=1-Math.pow(1-f.morph,3);
  const rotation=reduced||p===1?0:p<.8?25+( -33*p/.8):-8+8*(p-.8)/.2;
  return {surface,hero,width:surface+(hero-surface)*p,height:190+(hero*1.5-190)*p,radius:36-22*p,y:24*(1-p),rotation};
 }
@@ -37,10 +37,27 @@ export function matchSurface(elapsed:number,available:number,reduced=false){
 export function premiumMatchFrame(elapsed:number,reduced=false){
  'worklet';
  const ramp=(start:number,duration:number)=>Math.max(0,Math.min(1,(elapsed-start)/duration));
- if(reduced)return {dark:1,glow:0,announcement:1,morph:1,poster:1,rotation:0,sweep:1,sheen:0};
- const morph=ramp(500,650),p=1-Math.pow(1-morph,3),turn=ramp(420,260),settle=ramp(680,420),sweep=ramp(1140,360);
- return {dark:ramp(0,150),glow:elapsed>=1390?0:Math.sin(ramp(70,1320)*Math.PI)*.32,
-  announcement:ramp(160,210),morph:p,poster:ramp(670,260),
-  rotation:elapsed>=1260?0:elapsed<680?turn*68:elapsed<1100?68-76*settle:-8*(1-ramp(1100,160)),
-  sweep,sheen:sweep>0&&sweep<1?Math.sin(sweep*Math.PI)*.62:0};
+ if(reduced)return {dark:1,convergence:1,others:0,obsidian:1,glow:0,announcement:1,caption:1,morph:1,poster:1,rotation:180,backRotation:0,sweep:1,sheen:0,metalShift:0,ambient:0};
+ const cubic=(p:number)=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
+ const out=(p:number)=>1-Math.pow(1-p,3),flip=cubic(ramp(600,600)),sweep=out(ramp(1200,220));
+ return {dark:out(ramp(0,180)),convergence:cubic(ramp(180,270)),others:1-Math.pow(ramp(450,250),3),obsidian:Math.pow(ramp(450,250),3),
+  glow:elapsed>=1450?0:Math.sin(ramp(600,850)*Math.PI)*.28,announcement:out(ramp(1350,250)),caption:out(ramp(1600,200)),
+  morph:cubic(ramp(180,270)),poster:flip,rotation:180*flip,backRotation:180*flip-180,
+  metalShift:ramp(450,750),sweep,sheen:elapsed>1200&&elapsed<1420?Math.sin(ramp(1200,220)*Math.PI)*.32:0,
+  ambient:out(ramp(450,650))*.28};
+}
+
+export function alignmentCandidateFrame(elapsed:number,side:number,width:number,reduced=false){
+ 'worklet';
+ const f=premiumMatchFrame(elapsed,reduced),p=f.convergence;
+ return {x:side*width*.56*(1-p),y:18*(1-p),rotationY:-side*24*(1-p),rotationZ:side*9*(1-p),scale:.82+.18*p,opacity:reduced?0:f.others};
+}
+
+// Only land on a measured, fully visible result. Never fly toward an offscreen
+// target from a previous scroll position. No domain state is involved.
+export function alignmentLanding(progress:number,width:number,center:{x:number;y:number}|undefined,target:MotionRect|undefined,viewport:{width:number;height:number}){
+ 'worklet';
+ if(!center||!target||target.width<=0||target.height<=0||target.x<0||target.y<0||target.x+target.width>viewport.width||target.y+target.height>viewport.height)return {x:0,y:0,scale:1};
+ const p=Math.max(0,Math.min(1,progress));
+ return {x:(target.x+target.width/2-center.x)*p,y:(target.y+target.height/2-center.y)*p,scale:1+(target.width/width-1)*p};
 }

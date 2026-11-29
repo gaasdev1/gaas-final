@@ -7,6 +7,27 @@ def card(i,**values):
     return {'id':str(i),'title':f'TEST ONLY {i}','content_type':'movie','genres':['Drama'],'tags':['journey'],'runtime_minutes':90,'language':'it','release_year':2000,'popularity':0,**values}
 
 class AdaptiveTests(unittest.TestCase):
+    def test_explicit_drama_does_not_reward_unrequested_animation_preferences(self):
+        mixed=card('mixed',genres=['Animation','Drama','Action','Comedy','Family','Adventure'])
+        drama=card('drama',genres=['Drama'])
+        prefs=DurablePreferences(favorite_genres=['Animation','Action','Comedy','Family','Adventure'])
+        intent=DiscoveryIntent(genres=['Dramma'])
+        ranked=rank([mixed,drama],prefs,{'animation':15},intent,[],'seed')
+        self.assertEqual(ranked[0]['id'],'drama')
+        self.assertEqual(ranked[1]['affinity']['version'],'adaptive-v2-explicit-genres')
+        self.assertFalse(any(p['source']=='declared' for p in ranked[1]['affinity']['contributions']))
+        # Animation remains eligible; explicit requests for it still reward it.
+        animation=rank([mixed,drama],prefs,{'animation':15},DiscoveryIntent(genres=['Animation']),[],'seed')
+        self.assertEqual(animation[0]['id'],'mixed')
+
+    def test_explicit_genre_preserves_direct_interest_and_negative_unrelated_signals(self):
+        mixed=card('mixed',genres=['Animation','Drama']);intent=DiscoveryIntent(genres=['Drama'])
+        decision=[{'content_id':'mixed','decision_kind':'interested'}]
+        ranked=rank([mixed],DurablePreferences(avoid_genres=['Animation']),{'animation':-3},intent,decision,'seed')
+        parts={p['source']:p['value'] for p in ranked[0]['affinity']['contributions']}
+        self.assertEqual(parts['direct_interest'],1.5);self.assertEqual(parts['watched'],-3)
+        self.assertEqual(parts['declared'],-5)
+
     def setUp(self):
         self.cards=[card(i) if i<10 else card(i,genres=['Comedy'],language='en',runtime_minutes=150,release_year=2020,tags=['other']) for i in range(30)];self.intent=DiscoveryIntent();self.prefs=DurablePreferences()
     def evaluate(self,decisions,previous=None):
@@ -68,3 +89,35 @@ class AdaptiveTests(unittest.TestCase):
         first,_=self.evaluate(ds)
         second,_=self.evaluate(ds+[{'content_id':'8','decision_kind':'not_now'}],first)
         self.assertFalse(second['ready']);self.assertTrue(second['question'])
+
+    def test_two_interests_meet_support_but_do_not_yet_infer_dimensions(self):
+        ds=[{'content_id':str(i),'decision_kind':'interested' if i<2 else 'not_now'} for i in range(8)]
+        state,_=self.evaluate(ds)
+        self.assertEqual(state['dimensions'],[]);self.assertFalse(state['ready'])
+        self.intent=DiscoveryIntent(genres=['Drama'],max_minutes=120)
+        explicit,_=self.evaluate(ds)
+        self.assertEqual(set(explicit['dimensions']),{'genres','duration'})
+        self.assertEqual(explicit['informative_decisions'],8)
+        # Asking without an answer never mutates the intent or grants evidence.
+        self.assertIsNone(self.intent.languages or None)
+        prior,_=self.evaluate(ds[:-1])
+        confirmed,_=self.evaluate(ds,prior)
+        self.assertTrue(confirmed['ready'])
+
+    def test_dimension_question_targets_a_missing_field_without_granting_it(self):
+        self.cards=[card(i,genres=[],tags=[],language=None,runtime_minutes=None,release_year=None) for i in range(30)]
+        self.intent=DiscoveryIntent(max_minutes=120)
+        ds=[{'content_id':str(i),'decision_kind':'interested'} for i in range(8)]
+        state,_=self.evaluate(ds)
+        self.assertEqual(state['dimensions'],['duration']);self.assertIn('genere',state['question'])
+        again,_=self.evaluate(ds,state)
+        self.assertEqual(again['dimensions'],['duration']);self.assertFalse(again['ready'])
+
+    def test_catalog_features_are_extracted_once_per_baseline_not_per_dimension(self):
+        from unittest.mock import patch
+        from app.discovery import adaptive
+        ds=[{'content_id':str(i),'decision_kind':'interested'} for i in range(8)]
+        ranked=rank(self.cards,self.prefs,{},self.intent,ds,'test')
+        with patch.object(adaptive,'features',wraps=features) as extract:
+            readiness(ds,self.cards,ranked,self.intent)
+        self.assertEqual(extract.call_count,len(self.cards)+len(ds)+1)

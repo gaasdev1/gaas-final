@@ -28,7 +28,14 @@ async def record_interaction(payload: InteractionIn, user: Profile = Depends(cur
     if not content:
         raise HTTPException(status_code=404, detail="Content not found")
 
-    if payload.interaction_type in {'LONG_VIEW','DETAIL_VIEW','CLICK_PLATFORM'}:
+    if payload.interaction_type in {'LONG_VIEW','DETAIL_VIEW','CLICK_PLATFORM','VIEW'}:
+        count=await db.scalar(select(func.count()).select_from(Swipe).where(Swipe.user_id==user.id)) or 0
+        return InteractionOut(ok=True,decision_count=count,target_decisions=10,session_completed=False,top_3=[])
+
+    if payload.interaction_type=='SAVE':
+        # A bookmark is weak interest, never a Super or a watched-like.
+        from app.api.routes.favorites import add_favorite
+        await add_favorite(payload.content_id,user,db)
         count=await db.scalar(select(func.count()).select_from(Swipe).where(Swipe.user_id==user.id)) or 0
         return InteractionOut(ok=True,decision_count=count,target_decisions=10,session_completed=False,top_3=[])
 

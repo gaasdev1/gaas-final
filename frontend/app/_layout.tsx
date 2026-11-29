@@ -1,11 +1,13 @@
+import {receiveNativeAuthLink} from '@/services/native-auth-link';
 import {visual} from '@/config/visual';
+import {FontProvider} from '@/components/FontProvider';
 import {subscribeUserData,resetUserDataSignals} from '@/services/user-data';
 import 'react-native-gesture-handler';
 import { Stack } from 'expo-router';
 import { QueryClient, QueryClientProvider,focusManager } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { AppState,Platform } from 'react-native';
+import { AppState,Platform,Linking } from 'react-native';
 import { authSession } from '@/services/api';
 import { useAuthState } from '@/components/AuthGate';
 import {decisionQueue} from '@/services/decision-sync';
@@ -15,13 +17,14 @@ const queryClient = new QueryClient({ defaultOptions: { queries: {
 } } });
 
 export default function RootLayout() {
+  useEffect(()=>{if(Platform.OS==='web')return;const listener=Linking.addEventListener('url',({url})=>receiveNativeAuthLink(url));return()=>listener.remove();},[]);
   useEffect(()=>{
     if(Platform.OS!=='web')return;
-    const sheet=document.createElement('style');sheet.textContent='html,body,input,textarea,button{font-family:'+visual.font+'}[role="button"]:focus-visible,[role="tab"]:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #D6FF3F!important;outline-offset:3px!important}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}';document.head.appendChild(sheet);return()=>sheet.remove();
+    const sheet=document.createElement('style');sheet.textContent='html,body,input,textarea,button{font-family:'+visual.font+'}[role="button"]:focus-visible,[role="tab"]:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid '+visual.colors.accent+'!important;outline-offset:3px!important}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}';document.head.appendChild(sheet);return()=>sheet.remove();
   },[]);
   const state = useAuthState();
   useEffect(()=>{void decisionQueue.setAccount(state.status==='ready'?state.profile?.id:undefined);},[state.status,state.profile?.id]);
-  useEffect(()=>subscribeUserData(()=>{void queryClient.invalidateQueries({queryKey:['profile-summary'],refetchType:'none'});void queryClient.invalidateQueries({queryKey:['favorites'],refetchType:'none'});void queryClient.invalidateQueries({queryKey:['for-you'],refetchType:'none'});}),[]);
+  useEffect(()=>subscribeUserData(()=>{void queryClient.invalidateQueries({queryKey:['profile-summary'],refetchType:'none'});void queryClient.invalidateQueries({queryKey:['favorites'],refetchType:'none'});void queryClient.invalidateQueries({queryKey:['for-you'],refetchType:'active'});}),[]);
   useEffect(() => {
     let revision = authSession.revision;
     const off = authSession.subscribe(() => {
@@ -45,9 +48,9 @@ export default function RootLayout() {
     return () => clearTimeout(timer);
   }, [state.status, state.session]);
   return (
-    <QueryClientProvider client={queryClient}>
+    <FontProvider><QueryClientProvider client={queryClient}>
       <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: visual.colors.background } }} />
-    </QueryClientProvider>
+    </QueryClientProvider></FontProvider>
   );
 }

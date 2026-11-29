@@ -42,7 +42,9 @@ class PasswordIn(BaseModel):
     password: str = Field(min_length=8, max_length=1024)
 
 
-class OnboardingIn(BaseModel):
+from app.discovery.contracts import CatalogFilters
+
+class OnboardingIn(CatalogFilters):
     platform_ids: list[UUID] | None = Field(default=None,max_length=20)
     favorite_genres: list[str] = []
     disliked_genres: list[str] = []

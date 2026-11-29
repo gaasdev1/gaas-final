@@ -1,7 +1,8 @@
+import {Text} from '@/components/Typography';
 import {useEffect,useRef} from 'react';
-import {View,Text} from 'react-native';
+import {View,Pressable} from 'react-native';
 import Animated,{useSharedValue,useAnimatedStyle,withTiming,withSpring,withDelay,withSequence,cancelAnimation,Easing,interpolateColor,type SharedValue} from 'react-native-reanimated';
-import {Bookmark,Clapperboard,Eye} from 'lucide-react-native';
+import {Bookmark,Clapperboard,Eye,Check,LockKeyhole} from 'lucide-react-native';
 import {useReducedMotion} from './Motion';
 import {visual as v} from '@/config/visual';
 import {uiStyles as s} from './MobileUI';
@@ -14,7 +15,7 @@ function MilestoneFleck({index,progress}:{index:number;progress:SharedValue<numb
  const style=useAnimatedStyle(()=>{const p=progress.value;return {opacity:p<=0||p>=1?0:Math.min(1,p*8)*(1-p),transform:[{translateX:x*p},{translateY:y*p+12*p*p},{rotate:`${turn*p}deg`},{scale:1-p*.5}]};});
  return <Animated.View style={[{position:'absolute',left:20,top:20,width:4,height:index%2?6:4,borderRadius:index%2?1:2,backgroundColor:index%2?v.colors.accent:'#E1EBC9'},style]}/>;
 }
-export function ProfileAchievement({id,title,earned,fresh,delay=0}:{id:string;title:string;earned:boolean;fresh:boolean;delay?:number}){
+export function ProfileAchievement({id,title,earned,fresh,delay=0,onPress}:{id:string;title:string;earned:boolean;fresh:boolean;delay?:number;onPress?:()=>void}){
  const reduced=useReducedMotion(),played=useRef(false),wave=useSharedValue(1),scale=useSharedValue(1),color=useSharedValue(earned?1:0),copy=useSharedValue(1),particles=useSharedValue(1);
  useEffect(()=>{
   const stop=()=>{cancelAnimation(wave);cancelAnimation(scale);cancelAnimation(color);cancelAnimation(copy);cancelAnimation(particles);};
@@ -36,12 +37,12 @@ export function ProfileAchievement({id,title,earned,fresh,delay=0}:{id:string;ti
  const activeStyle=useAnimatedStyle(()=>({opacity:color.value}));
  const textStyle=useAnimatedStyle(()=>({opacity:copy.value,transform:[{translateY:8*(1-copy.value)}]}));
  const Icon=id==='choice'?Clapperboard:id==='collection'?Bookmark:Eye;
- return <View accessibilityLabel={title+(earned?': raggiunto':': da raggiungere')} style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:10,minHeight:64}}>
+ return <Pressable accessibilityRole={onPress?'button':undefined} onPress={onPress} accessibilityLabel={title+(earned?': raggiunto':': da raggiungere')+'. Mostra il criterio'} style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:6,minHeight:56}}>
   <Animated.View style={[{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},iconStyle]}>
    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={{position:'absolute',width:44,height:44}}>{flecks.map((_,index)=><MilestoneFleck key={index} index={index} progress={particles}/>)}</View>
    <Animated.View pointerEvents="none" accessibilityElementsHidden style={[{position:'absolute',width:44,height:44,borderRadius:22,borderWidth:2,borderColor:v.colors.accent},ringStyle]}/>
    <Icon size={22} color={v.colors.muted}/><Animated.View pointerEvents="none" accessibilityElementsHidden style={[{position:'absolute'},activeStyle]}><Icon size={22} color={v.colors.accent}/></Animated.View>
   </Animated.View>
-  <Animated.View style={[{flex:1,gap:2},textStyle]}><Text style={[s.label,{color:earned?v.colors.text:v.colors.muted}]}>{title}</Text><Text style={[s.muted,{fontSize:12}]}>{earned?'Raggiunto':'Prende forma con la tua attività'}</Text></Animated.View>
- </View>;
+  <Animated.View style={[{flex:1,gap:2},textStyle]}><Text style={[s.label,{color:earned?v.colors.text:v.colors.muted}]}>{title}</Text></Animated.View>{earned?<Check size={16} color={v.colors.accent}/>:<LockKeyhole size={14} color={v.colors.muted}/>}
+ </Pressable>;
 }

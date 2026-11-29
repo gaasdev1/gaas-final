@@ -56,16 +56,18 @@ async def supabase_request(method: str, path: str, *, token: str | None = None, 
     return response.json() if response.content else {}
 
 
-async def sign_up(email: str, password: str, username: str) -> dict[str, Any]:
+async def sign_up(email: str, password: str, username: str,client: str = "web") -> dict[str, Any]:
     return await supabase_request(
         "POST",
-        redirect_path("signup"),
+        redirect_path("signup",client),
         json={"email": email, "password": password, "data": {"display_name": username, "username": username}},
     )
 
 
-def redirect_path(path: str) -> str:
-    redirect = get_settings().auth_redirect_url
+def redirect_path(path: str,client: str='web') -> str:
+    settings=get_settings()
+    redirect=settings.auth_native_redirect_url if client in {'ios','android'} else settings.auth_redirect_url
+    if client in {'ios','android'} and not redirect:raise HTTPException(503,detail={'code':'native_auth_not_configured'})
     return f"{path}?{urlencode({'redirect_to': redirect})}" if redirect else path
 
 

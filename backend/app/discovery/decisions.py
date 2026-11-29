@@ -27,21 +27,33 @@ async def save_decision(db,user_id,content_id,kind,request_id=None,expected_vers
             result['remaining_super_likes']=max(0,2-quota)
             if session_id:result['guided_session']=await guided.public(db,await guided.read(db,user_id,session_id))
             await db.commit();return result
-    guided_row=await guided.validate_decision(db,user_id,session_id,content_id) if session_id else None
+    guided_row=await guided.validate_decision(db,user_id,session_id,content_id,catalog=False) if session_id else None
     from app.discovery.consumption import consumed_sql
-    content=(await db.execute(text("SELECT id,updated_at,EXISTS(SELECT 1 FROM ("+consumed_sql(receipts,False)+") consumed WHERE consumed.content_id=content.id) consumed FROM content WHERE id=:id AND type IN ('movie','tv','series') FOR SHARE"),{'id':content_id,'user':user_id})).mappings().first()
-    if not content:raise HTTPException(404,detail={'code':'content_not_available'})
-    if expected_catalog_updated_at is not None and content['updated_at']!=expected_catalog_updated_at:
-        raise HTTPException(409,detail={'code':'catalog_changed'})
-    if content['consumed'] and not kind.startswith('watched_'):raise HTTPException(409,detail={'code':'content_already_consumed'})
-    # All checks use the same account lock and snapshot. Batch independent reads
-    # to avoid three additional network round trips for every ordinary gesture.
     from app.discovery.quota import used_sql
-    checks=(await db.execute(text('SELECT s.*, ('+used_sql(await guided.ready(db))+''') AS super_used,
+    # Account lock already serializes owned changes. Read the content lock and
+    # independent owned checks together, retaining the same validation order.
+    prefix='';catalog_column='NULL';catalog_params={}
+    if guided_row:
+        from app.discovery.catalog import catalog_query
+        catalog_sql,catalog_params=catalog_query([content_id])
+        prefix='WITH session_catalog AS ('+catalog_sql+') '
+        catalog_column='(SELECT to_jsonb(session_catalog) FROM session_catalog LIMIT 1)'
+    checks=(await db.execute(text(prefix+'''SELECT c.id catalog_id,c.updated_at catalog_updated_at,s.*,
+      '''+catalog_column+''' _session_catalog,
+      EXISTS(SELECT 1 FROM ('''+consumed_sql(receipts,False)+''') consumed WHERE consumed.content_id=c.id) consumed,
+      ('''+used_sql(receipts)+''') AS super_used,
       EXISTS(SELECT 1 FROM watchlist WHERE user_id=:user AND content_id=:content) AS vault_exists,
       (SELECT content_id FROM swipes WHERE user_id=:user AND request_id=:request LIMIT 1) AS request_content
-      FROM (SELECT 1) anchor LEFT JOIN swipes s ON s.user_id=:user AND s.content_id=:content'''),
-      {'user':user_id,'content':content_id,'request':request_id})).mappings().one()
+      FROM content c LEFT JOIN swipes s ON s.user_id=:user AND s.content_id=c.id
+      WHERE c.id=:content AND c.type IN ('movie','tv','series') FOR SHARE OF c'''),
+      {**catalog_params,'content':content_id,'user':user_id,'request':request_id})).mappings().first()
+    if guided_row:
+        from app.discovery.catalog import serialize_rows
+        guided.validate_catalog(guided_row,serialize_rows([checks['_session_catalog']] if checks and checks['_session_catalog'] else []))
+    if not checks:raise HTTPException(404,detail={'code':'content_not_available'})
+    if expected_catalog_updated_at is not None and checks['catalog_updated_at']!=expected_catalog_updated_at:
+        raise HTTPException(409,detail={'code':'catalog_changed'})
+    if checks['consumed'] and not kind.startswith('watched_'):raise HTTPException(409,detail={'code':'content_already_consumed'})
     previous=checks if checks['id'] is not None else None
     version=previous['decision_version'] if previous else 0
     if previous and (previous['decision_kind'] or '').startswith('watched_') and not kind.startswith('watched_'):
@@ -85,10 +97,14 @@ async def save_decision(db,user_id,content_id,kind,request_id=None,expected_vers
       'remaining_super_likes':max(0,2-used-int(kind=='superlike' and not same)),
       'super_consumed':kind=='superlike' and not same,'profile_update':{'added_tags':[],'removed_or_penalized_tags':[]},'decision_kind':kind,'decision_version':version,'duplicate':same,'request_id':str(request_id) if request_id else None}
     if guided_row:
-        with span('adaptive'):result['guided_session']=await guided.attach(db,guided_row,content_id,kind,request_id)
+        with span('adaptive'):result['guided_session']=await guided.attach(db,guided_row,content_id,kind,request_id,advance_stability=not same)
     if receipts and request_id:
-        await db.execute(text('''INSERT INTO decision_receipts(user_id,request_id,content_id,decision_kind,session_id,response)
-          VALUES(:user,:request,:content,:kind,:session,CAST(:response AS jsonb))'''),
-          {'user':user_id,'request':request_id,'content':content_id,'kind':kind,'session':session_id,'response':json.dumps(result)})
+        with span('receipt_insert'):
+            await db.execute(text('''INSERT INTO decision_receipts(user_id,request_id,content_id,decision_kind,session_id,response)
+              VALUES(:user,:request,:content,:kind,:session,CAST(:response AS jsonb))'''),
+              {'user':user_id,'request':request_id,'content':content_id,'kind':kind,'session':session_id,'response':json.dumps(result)})
     await db.commit()
+    if result.get('guided_session'):
+        from app.discovery.readiness_metrics import observe
+        observe(result['guided_session']['readiness'],committed=True,replay=same)
     return result
