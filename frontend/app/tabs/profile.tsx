@@ -1,3 +1,4 @@
+import {BetaAnalyticsPreference} from '@/components/BetaAnalyticsPreference';
 import {Text} from '@/components/Typography';
 import {uniqueGenres} from '@/services/genres';
 import {resultAvailable} from '@/services/guided-state';
@@ -44,7 +45,7 @@ function ProfileContent(){
 
  </>}
  {panel&&<Sheet title={titles[panel]} onClose={()=>setPanel(undefined)}>
- {panel==='settings'&&<><SettingsRow label="Informazioni" icon={<Info size={22} color={v.colors.muted}/>} onPress={()=>setPanel('credits')}/><SettingsRow label="Esci dall’account" icon={<LogOut size={22} color={v.colors.muted}/>} onPress={()=>void authSession.logout()}/></>}
+ {panel==='settings'&&<><BetaAnalyticsPreference/><SettingsRow label="Informazioni" icon={<Info size={22} color={v.colors.muted}/>} onPress={()=>setPanel('credits')}/><SettingsRow label="Esci dall’account" icon={<LogOut size={22} color={v.colors.muted}/>} onPress={()=>void authSession.logout()}/></>}
  {panel==='credits'&&<><Text style={s.heading}>GAAS</Text><Text style={s.muted}>Film e serie da scoprire insieme.</Text><Text style={s.muted}>Locandine, trame e disponibilità provengono dai servizi di catalogo. Offerte e condizioni possono cambiare: verifica sulla piattaforma prima di guardare.</Text></>}
  {panel==='conflicts'&&data&&<><Text style={s.body}>Questi generi sono sia graditi sia da evitare o esclusi:</Text><View style={s.wrap}>{data.declared_conflicts.map(g=><Chip key={g} label={genreLabel(g)} tone="excluded"/>)}</View><Text style={s.muted}>Finché non li modifichi, vengono evitati. Per tornare a proporli, rimuovili dai generi da evitare e dalle esclusioni. Per continuare a evitarli, rimuovili dai graditi. Il cambiamento si applica soltanto con “Salva preferenze”.</Text><Button label="Rivedi i gusti" onPress={()=>setPanel('tastes')}/><Button label="Rivedi le esclusioni" onPress={()=>setPanel('exclusions')}/></>}
  {data&&['platforms','tastes','exclusions','watched'].includes(panel)&&<DiscoveryPreferences key={panel} summary={data} section={panel as 'platforms'|'tastes'|'exclusions'|'watched'} onRefresh={()=>query.refetch()}/>}

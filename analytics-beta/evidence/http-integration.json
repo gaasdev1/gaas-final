@@ -1,0 +1,10 @@
+{
+  "source": "synthetic dedicated account; not real app login",
+  "events": 5,
+  "duplicates": 5,
+  "unauthenticated_status": 401,
+  "observed_cohort_users": 0,
+  "test_cohort_users": 1,
+  "confirmed_actions": 1,
+  "confirmed_choices": 1
+}

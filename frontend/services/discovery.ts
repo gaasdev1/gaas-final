@@ -110,7 +110,7 @@ export function useDiscovery(initialCategory?:'movie'|'tv') {
   async function sendChatEnvelope(envelope:ChatEnvelope){
     let outcome:any,rejectedCode:string|undefined;
     const result=await mutate(async()=>{
-      let response:any;try{response=(await api.post('/discovery/chat',chatPayload(envelope),{timeout:50000,params:{include_feed:true}})).data;}catch(failure:any){if(failure?.response?.status===409)rejectedCode=failure.response.data?.detail?.code;throw failure;}if(!chatCurrent())throw Error('Account changed');if(response.request_id&&response.request_id!==envelope.request_id)throw Error('Operation mismatch');outcome=response;recordUIEvent('chat_response',{operation_id:envelope.request_id,duration_ms:envelope._started_at===undefined?0:Math.max(0,performance.now()-envelope._started_at),status:200});
+      let response:any;try{recordUIEvent('message_sent',{operation_id:envelope.request_id});response=(await api.post('/discovery/chat',chatPayload(envelope),{timeout:50000,params:{include_feed:true}})).data;}catch(failure:any){if(failure?.response?.status===409)rejectedCode=failure.response.data?.detail?.code;throw failure;}if(!chatCurrent())throw Error('Account changed');if(response.request_id&&response.request_id!==envelope.request_id)throw Error('Operation mismatch');outcome=response;recordUIEvent('chat_response',{operation_id:envelope.request_id,duration_ms:envelope._started_at===undefined?0:Math.max(0,performance.now()-envelope._started_at),status:200});
       // A receipt may predate later intent/profile edits. Re-read current owned
       // state instead of installing the historical snapshot from the receipt.
       if(response.operation_replayed)response.state=(await api.get('/discovery/state')).data;

@@ -1,3 +1,5 @@
+let betaObserver:((event:string,fields:Record<string,unknown>)=>void)|undefined;
+export function setBetaObserver(observer?:typeof betaObserver){betaObserver=observer;}
 // Bounded, content-free diagnostics. Client IDs correlate requests; they do not identify an actor.
 const events:Record<string,unknown>[]=[],maxEvents=200;let logged=0;
 const numbers=new Set(['serialization_ms','server_ms','query_ms','acquire_ms','connect_ms','catalog_ms','ranking_ms','readiness_ms','persist_ms','duration_ms','render_ms','image_ms','startup_ms','revision','card_index','count','status','query_count','local_queue','auth_ms','commit_ms','receipt_ms','account_lock_ms','session_lock_ms']);
@@ -6,7 +8,7 @@ types.add('decision_storage');types.add('decision_request');types.add('entry_usa
 for(const event of ['gesture_accepted','decision_feedback','queue_wait','receipt_validated','match_scene_started','match_actions_usable','clarification_offered','clarification_message','clarification_intent_confirmed','clarification_session_confirmed','clarification_ready'])types.add(event);
 
 types.add('chat_local_visible');types.add('chat_response');types.add('chat_feed_ready');types.add('decision_accepted');types.add('match_ready_received');types.add('match_presented');
-types.add('match_scene_completed');types.add('search_journey');
+types.add('message_sent');types.add('match_scene_completed');types.add('search_journey');
 for(const field of ['total_ms','active_ms','interaction_count'])numbers.add(field);
 export function recordUIEvent(event:string,fields:Record<string,unknown>={}){
  if(!types.has(event))return;
@@ -18,6 +20,7 @@ export function recordUIEvent(event:string,fields:Record<string,unknown>={}){
   if(['request_id','operation_id'].includes(key)&&typeof value==='string'&&/^[a-f0-9-]{36}$/i.test(value))safe[key]=value;
   if(key==='route'&&typeof value==='string'&&/^\/(profile(\/taste)?|auth\/(refresh|login|token)|discovery\/(chat|feed|bootstrap|intent|reset|preferences)|swipes(\/consumption)?|sessions(\/:id\/(choose|finish))?|favorites|interaction|onboarding)$/.test(value))safe[key]=value;
  }
+ try{betaObserver?.(event,safe);}catch{}
  events.push(safe);if(events.length>maxEvents)events.shift();
  if(logged++<maxEvents)console.info('GAAS_EVENT '+JSON.stringify(safe));
 }

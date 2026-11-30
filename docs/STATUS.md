@@ -1,4 +1,13 @@
-# GAAS — stato al 29 novembre 2026
+# GAAS — stato al 30 novembre 2026
+
+## Raccolta dati beta separata — locale
+
+Adattatore facoltativo con consenso e buffer limitato; collector, SQLite analitico
+e pannello amministrativo separati. Raccolta reale OFF. 262 test frontend, 8 test
+servizio e TypeScript passati; integrazione HTTP e pannello verificati con dati
+sintetici. Account GAAS dedicato, iPhone fisico e predisposizione privacy/retention
+restano condizioni di attivazione per i tester.
+[Architettura, prove, misure e limiti](progress/GAAS-analitica-beta-2026-11-30.md).
 
 ## Pulsanti e navigazione a bolla
 

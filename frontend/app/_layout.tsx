@@ -1,3 +1,4 @@
+import {analyticsPreferences,betaAnalytics} from '@/services/beta-analytics-runtime';
 import {receiveNativeAuthLink} from '@/services/native-auth-link';
 import {visual} from '@/config/visual';
 import {controlMotionCSS} from '@/config/control-motion';
@@ -24,6 +25,8 @@ export default function RootLayout() {
     const sheet=document.createElement('style');sheet.textContent=controlMotionCSS+'html,body,input,textarea,button{font-family:'+visual.font+'}[role="button"]:focus-visible,[role="tab"]:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid '+visual.colors.accent+'!important;outline-offset:3px!important}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}';document.head.appendChild(sheet);return()=>sheet.remove();
   },[]);
   const state = useAuthState();
+  useEffect(()=>{void analyticsPreferences.setOwner(state.status==='ready'?state.profile?.id:undefined).catch(()=>{});},[state.status,state.profile?.id]);
+  useEffect(()=>()=>betaAnalytics.stop(),[]);
   useEffect(()=>{void decisionQueue.setAccount(state.status==='ready'?state.profile?.id:undefined);},[state.status,state.profile?.id]);
   useEffect(()=>subscribeUserData(()=>{void queryClient.invalidateQueries({queryKey:['profile-summary'],refetchType:'none'});void queryClient.invalidateQueries({queryKey:['favorites'],refetchType:'none'});void queryClient.invalidateQueries({queryKey:['for-you'],refetchType:'active'});}),[]);
   useEffect(() => {

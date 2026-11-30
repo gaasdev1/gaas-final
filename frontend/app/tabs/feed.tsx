@@ -1,3 +1,4 @@
+import {betaAnalytics,analyticsPreferences} from '@/services/beta-analytics-runtime';
 import {useSearchJourney} from '@/services/use-search-journey';
 import {confirmedRating} from '@/services/confirmed-rating';
 import {posterSource,primePosters,matchPosterSource} from '@/services/poster-source';
@@ -22,12 +23,12 @@ import {theme as ui} from '@/config/theme';
 import {DiscoveryChat} from '@/components/DiscoveryChat';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {ThumbsUp,ThumbsDown, Heart, MessageCircle, RotateCcw, Sparkles, X,User, Bookmark, Eye, HelpCircle, ChevronDown } from 'lucide-react-native';
 import {SwipeDeck,type SwipeDeckHandle} from '@/components/SwipeDeck';
 import {motion} from '@/config/motion';
-import { ActivityIndicator, Keyboard, AccessibilityInfo, Animated, Easing, PanResponder, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AppState, ActivityIndicator, Keyboard, AccessibilityInfo, Animated, Easing, PanResponder, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import {useGuided} from '@/services/guided';
 import {decisionQueue,useDecisionQueue} from '@/services/decision-sync';
 import {DecisionQueueNotice} from '@/components/DecisionQueueNotice';
@@ -490,6 +491,7 @@ function FeedContent() {
       const effectiveMode:ChatFocus=readinessChatFocus(mode,message,!!clarification?.question,!!resolve);
     const scope=chatEpoch.current,owner=auth.profile?.id,submission=++submissionEpoch.current;chatSubmitting.current=true;setAiLoading(true);
     try{journey.interaction();const outcome=await discovery.chat(message,selectedChatReference(effectiveMode,chatContext?.id),[],{focus:effectiveMode,resolve_focus_request_id:resolve,onLocal:(request_id)=>{if(clarification?.question&&discovery.state)clarificationTiming.message(request_id,discovery.state.feed_revision);if(effectiveMode==='independent')setChatFocus({mode:'independent'});else if(resolve)setChatFocus(current=>({...current,mode:effectiveMode}));if(draftLive.current.trim()===message)changeDraft('');}});
+      if(outcome&&message==='Rifiuto questa proposta')betaAnalytics.emit('proposal_rejected',{},'response_confirmed',outcome.request_id);
       if(outcome&&outcome.feed_updated&&!outcome.operation_replayed)clarificationTiming.intent(outcome.request_id,outcome.feed_revision);
       if(outcome&&owner&&shouldReturnToCards(outcome,{current:chatOpen.current&&chatEpoch.current===scope&&authSession.getState().profile?.id===owner&&!draftLive.current.trim(),revision:discovery.currentRevision()})){Keyboard.dismiss();setLocalNotice('Ricerca aggiornata');setDirectionRevealRevision({owner,revision:outcome.feed_revision});setAiOpen(false);}
     }finally{if(submissionEpoch.current===submission){chatSubmitting.current=false;setAiLoading(false);}}
@@ -714,6 +716,16 @@ function FeedContent() {
   useEffect(()=>{primePosters(upcomingPosters);},[upcomingPosters.join('|')]);
   const resultScope=`${auth.profile?.id}:${guided.session?.id}:${guided.session?.feed_revision}`;
   useEffect(()=>{if(optimistic&&showResults&&guided.session&&guided.session.status!=='CHOSEN'&&!resultAvailable(guided.session,discovery.state?.feed_revision)){cinemaRef.current?.cancel();setShowResults(false);setMatchReveal(false);}},[optimistic,showResults,guided.session,discovery.state?.feed_revision]);
+  const analyticsConsented=useSyncExternalStore(analyticsPreferences.subscribe,analyticsPreferences.getSnapshot,()=>false);
+  // Foreground dwell is an observation, never proof of a persisted decision.
+  useEffect(()=>{betaAnalytics.setSearch(guided.session?.search_id??guided.session?.id,guided.session?.readiness?.policy_version);},[analyticsConsented,guided.session?.search_id,guided.session?.id,guided.session?.readiness?.policy_version]);
+  useEffect(()=>{if(guided.session?.readiness)betaAnalytics.observeReadiness(guided.session.readiness.ready,guided.session.readiness.missing_reasons);},[analyticsConsented,guided.session?.id,guided.session?.readiness?.ready,Array.isArray(guided.session?.readiness?.missing_reasons)?guided.session.readiness.missing_reasons.slice(0,6).join(','):'']);
+  useEffect(()=>{if(!analyticsConsented||!screenFocused||showResults||cardIsLoading||aiOpen||filtersOpen||ratingCard||heldAnalysis||!item)return;
+    const visible=()=>Platform.OS==='web'?typeof document!=='undefined'&&!document.hidden:AppState.currentState==='active';
+    if(!visible())return;const timer=setTimeout(()=>{if(visible())betaAnalytics.emit('card_viewed',{},'client_observed',resultScope+':'+item.id);},500);
+    const cancel=()=>{if(!visible())clearTimeout(timer);},listener=AppState.addEventListener('change',cancel);if(Platform.OS==='web')document.addEventListener('visibilitychange',cancel);
+    return()=>{clearTimeout(timer);listener.remove();if(Platform.OS==='web')document.removeEventListener('visibilitychange',cancel);};
+  },[analyticsConsented,screenFocused,showResults,cardIsLoading,aiOpen,filtersOpen,ratingCard,heldAnalysis,item?.id,resultScope]);
   const journey=useSearchJourney(auth.profile?.id,guided.session?.search_id??guided.session?.id,screenFocused,resultAvailable(guided.session,discovery.state?.feed_revision),showResults);
   const clarification=guided.session?.feed_revision===discovery.state?.feed_revision&&guided.session?.status==='ACTIVE'&&!guided.session.readiness?.ready?guided.session.readiness:undefined;
   const readinessQuestion=clarification?.question??clarification?.blocker_message;
