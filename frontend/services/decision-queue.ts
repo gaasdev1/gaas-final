@@ -7,6 +7,7 @@ const key=(account:string)=>'gaas_decisions_v1:'+account;
 
 export class DecisionQueue {
  private state:QueueState={records:[],loading:false,error:'',receiptChecks:{},reconciledCount:0};private listeners=new Set<()=>void>();private epoch=0;private pumping=false;private writes:Promise<unknown>=Promise.resolve();
+ private pumpWaiters:Array<()=>void>=[];
  private acceptedAt=new Map<string,number>();
  private confirmed=new Map<string,number>();private reconciliation?:{epoch:number;task:Promise<void>};
  constructor(private storage:Storage,private transport:Transport,private identity:()=>string|undefined,private observe:(event:string,fields:Record<string,unknown>)=>void=()=>{}){}
@@ -33,6 +34,17 @@ export class DecisionQueue {
   this.publish({records:[...this.state.records,record]});
   try{await this.persist();if(!this.valid(epoch,account))return false;this.observe('decision_storage',{request_id:input.request_id,duration_ms:Math.max(0,performance.now()-storedAt)});const created=Date.parse(record.created_at??'');if(Number.isFinite(created))this.observe('decision_accepted',{request_id:input.request_id,duration_ms:Math.max(0,Date.now()-created),local_queue:this.state.records.length});void this.pump();return true;}
   catch{if(this.valid(epoch,account))this.publish({records:this.state.records.filter(r=>r.request_id!==input.request_id),error:'Memoria locale non disponibile: questa scelta non è stata inviata. La card resta disponibile.'});return false;}
+ }
+ async drain():Promise<boolean>{
+  while(true){
+   const account=this.state.account;
+   if(!account||!this.valid(this.epoch,account)||this.state.loading||this.state.error)return false;
+   if(this.pumping){await new Promise<void>(resolve=>this.pumpWaiters.push(resolve));continue;}
+   if(this.state.records.some(record=>record.phase==='queued')){
+    await this.pump();continue;
+   }
+   return this.state.records.length===0;
+  }
  }
  private async confirm(record:PendingDecision,result:any,epoch:number,account:string){
   if(result?.interaction_saved!==true||result.request_id!==record.request_id||result.guided_session?.id!==record.session_id)throw Error('Unconfirmed response');
@@ -64,7 +76,7 @@ export class DecisionQueue {
     if(error?.response?.data?.detail?.code==='catalog_changed')record.message='La scheda è stata aggiornata dal catalogo: rivedila prima di decidere.';
     this.publish({});try{await this.persist();}catch{this.publish({error:'Non riesco ad aggiornare la coda locale. I dati già memorizzati restano recuperabili.'});break;}
    }
-  }}finally{this.pumping=false;if(!this.state.error&&this.identity()===this.state.account&&this.state.records.some(r=>r.phase==='queued'))void this.pump();}
+  }}finally{this.pumping=false;this.pumpWaiters.splice(0).forEach(resolve=>resolve());if(!this.state.error&&this.identity()===this.state.account&&this.state.records.some(r=>r.phase==='queued'))void this.pump();}
  }
  reconcile(){
   if(this.reconciliation?.epoch===this.epoch)return this.reconciliation.task;

@@ -36,7 +36,6 @@ export function useDiscovery(initialCategory?:'movie'|'tv') {
   const [initialSession,setInitialSession]=useState<GuidedSession>();
   const [config,setConfig]=useState<DiscoveryConfig>();const [state,setState]=useState<DiscoveryState>();const [items,setItems]=useState<Content[]>([]);
   const [page,setPage]=useState<Page>();const [booted,setBooted]=useState(false);const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
-  const [notice,setNotice]=useState('');
   const [proposal,setProposal]=useState<Preferences>();const latest=useRef<DiscoveryState>();const generation=useRef(0);const alive=useRef(true);const locked=useRef(false);const pageLocked=useRef(false);
   const initialApplied=useRef(false);
   useEffect(()=>{let active=true;localOwner.current=chatOwner;replacementChat.current=undefined;setChatRestoring(true);setLocalChats([]);setPendingChat(undefined);pendingChatRef.current=undefined;
@@ -69,14 +68,14 @@ export function useDiscovery(initialCategory?:'movie'|'tv') {
   useEffect(()=>{alive.current=true;void reload();return()=>{alive.current=false;generation.current++;};},[]);
   async function mutate(action:(current:DiscoveryState)=>Promise<{state:DiscoveryState;operation?:string;preference_proposal?:Preferences;proposal_status?:string;page?:Page;guided_session?:GuidedSession;operation_replayed?:boolean}>) {
     if(locked.current||!latest.current)return false;
-    locked.current=true;setBusy(true);setError('');setNotice('');const scope=++generation.current;const current=latest.current;const started=performance.now();
+    locked.current=true;setBusy(true);setError('');const scope=++generation.current;const current=latest.current;const started=performance.now();
     try {
       const result=await action(current);if(!alive.current||generation.current!==scope)return false;
       const responseMs=performance.now()-started;
       const prepared=!result.operation_replayed&&result.page?.revision===result.state.feed_revision&&result.guided_session?.feed_revision===result.state.feed_revision&&result.guided_session?.category===result.state.intent.category?result.page:undefined;
       if(prepared)setInitialSession(result.guided_session);
       publish(result.state);
-      if(result.state.feed_revision!==current.feed_revision) {setLoading(true);if(!sameHardCriteria(result.state.intent,current.intent)||['preferences_saved','update_intent','more'].includes(result.operation??''))setItems([]);if(!await first(result.state,scope,prepared))return false;setNotice('Ricerca aggiornata');}
+      if(result.state.feed_revision!==current.feed_revision) {setLoading(true);if(!sameHardCriteria(result.state.intent,current.intent)||['preferences_saved','update_intent','more','auto_expand_genres'].includes(result.operation??''))setItems([]);if(!await first(result.state,scope,prepared))return false;}
       if(result.operation)requestAnimationFrame(()=>console.info('GAAS_CHAT '+JSON.stringify({operation:result.operation,response_ms:Math.round(responseMs),total_ms:Math.round(performance.now()-started)})));
       return true;
     } catch(failure:any) {
@@ -102,6 +101,7 @@ export function useDiscovery(initialCategory?:'movie'|'tv') {
     finally {if(generation.current===scope){locked.current=false;if(alive.current){setLoading(false);setBusy(false);}}}
   }
   useEffect(()=>{const listener=AppState.addEventListener('change',status=>{if(status==='active'&&alive.current&&!locked.current)void reload();});return()=>listener.remove();},[]);
+  async function expandGenres(){return mutate(async current=>{const response=await api.put<{state:DiscoveryState;operation:'auto_expand_genres'}>('/discovery/intent',{version:current.version,intent:{...current.intent,genres:[]},auto_expand_genres:true});return response.data;});}
   const updateIntent=(intent:DiscoveryIntent)=>mutate(async current=>({state:(await api.put<DiscoveryState>('/discovery/intent',{version:current.version,intent})).data}));
   const otherSuggestions=()=>mutate(async current=>({state:(await api.put<DiscoveryState>('/discovery/intent',{version:current.version,intent:current.intent,refresh:true})).data}));
   const reset=()=>mutate(async current=>({state:(await api.post<DiscoveryState>('/discovery/reset',{version:current.version,intent:current.intent})).data}));
@@ -187,5 +187,5 @@ export function useDiscovery(initialCategory?:'movie'|'tv') {
   }
   async function acceptPreference() {if(!proposal)return false;const result=await mutate(async()=> ({...(await api.put('/discovery/preferences',proposal,{headers:{'X-Discovery-Version':latest.current?.version}})).data,operation:'preferences_saved'}));if(result)setProposal(undefined);return result;}
   const updateSuperQuota=(value:number)=>setConfig(current=>current?{...current,remaining_super_likes:value}:current);
-  return {config,state,items,page,currentRevision:()=>latest.current?.feed_revision,initialSession,localChats:localOwner.current===chatOwner?localChats:[],chatRestoring,cancelChat,pendingChat:localOwner.current===chatOwner?pendingChat:undefined,chatRecoverable,checkChat,retryChat,recoverChat,releaseChat,booted,ready:!!config?.ready,loading,busy,error,notice,proposal,reload,updateIntent,reset,otherSuggestions,chat,more,acceptPreference,updateSuperQuota};
+  return {config,state,items,page,currentRevision:()=>latest.current?.feed_revision,initialSession,localChats:localOwner.current===chatOwner?localChats:[],chatRestoring,cancelChat,pendingChat:localOwner.current===chatOwner?pendingChat:undefined,chatRecoverable,checkChat,retryChat,recoverChat,releaseChat,booted,ready:!!config?.ready,loading,busy,error,proposal,reload,updateIntent,expandGenres,reset,otherSuggestions,chat,more,acceptPreference,updateSuperQuota};
 }

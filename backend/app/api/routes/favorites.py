@@ -39,9 +39,23 @@ async def add_favorite(content_id: UUID, user: Profile = Depends(current_user), 
 
 @router.get("")
 async def favorites(user: Profile = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    rows=(await db.execute(text("SELECT w.content_id,w.watched,s.decision_kind,COALESCE(s.decision_version,0) decision_version FROM watchlist w JOIN content c ON c.id=w.content_id LEFT JOIN swipes s ON s.user_id=w.user_id AND s.content_id=w.content_id WHERE w.user_id=:user AND c.type IN ('movie','tv','series') ORDER BY w.added_at DESC,w.content_id LIMIT 1000"),{'user':user.id})).mappings().all()
-    cards={c['id']:c for _,c in await catalog_cards(db,[r['content_id'] for r in rows])}
-    return [{**cards[str(r['content_id'])],**dict(r),'content_id':str(r['content_id']),'saved':True} for r in rows if str(r['content_id']) in cards]
+    rows=(await db.execute(text("""SELECT owned.content_id,owned.watched,owned.decision_kind,owned.decision_version,owned.saved
+      FROM (
+        SELECT w.content_id,
+          (COALESCE(w.watched,false) OR COALESCE(s.decision_kind IN ('watched_liked','watched_disliked'),false)) watched,
+          s.decision_kind,COALESCE(s.decision_version,0) decision_version,true saved,
+          COALESCE(s.updated_at,w.added_at) last_updated
+        FROM watchlist w LEFT JOIN swipes s ON s.user_id=w.user_id AND s.content_id=w.content_id
+        WHERE w.user_id=:user
+        UNION ALL
+        SELECT s.content_id,true,s.decision_kind,COALESCE(s.decision_version,0),false,s.updated_at
+        FROM swipes s
+        WHERE s.user_id=:user AND s.decision_kind IN ('watched_liked','watched_disliked')
+          AND NOT EXISTS(SELECT 1 FROM watchlist w WHERE w.user_id=s.user_id AND w.content_id=s.content_id)
+      ) owned
+      ORDER BY owned.last_updated DESC,owned.content_id LIMIT 1000"""),{'user':user.id})).mappings().all()
+    cards={c['id']:c for _,c in await catalog_cards(db,[r['content_id'] for r in rows],include_inactive=True)}
+    return [{**cards[str(r['content_id'])],**dict(r),'content_id':str(r['content_id'])} for r in rows if str(r['content_id']) in cards]
 
 class Watched(BaseModel):
     model_config=ConfigDict(extra='forbid')

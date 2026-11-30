@@ -62,6 +62,7 @@ class DurablePreferences(CatalogFilters):
 
 class IntentUpdate(StrictModel):
     refresh: bool = False
+    auto_expand_genres: bool = False
     version: int = Field(ge=0)
     intent: DiscoveryIntent
 

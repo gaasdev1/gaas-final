@@ -2,7 +2,7 @@ export type ContentType = 'movie' | 'tv' | 'anime' | 'manga' | 'game' | 'book' |
 
 export type Content = {
   id: string;
-  watched?:boolean;decision_kind?:string|null;selection_label?:string;selection_group?:'personalized'|'popular'|'catalog';
+  watched?:boolean;saved?:boolean;decision_kind?:string|null;selection_label?:string;selection_group?:'personalized'|'popular'|'catalog';
   affinity?:{compatibility?:{version:string;value:number|null;scale:number;calibrated_probability:false;coverage:number;sufficiency?:'supported'|'limited';reasons:string[];components?:{source:string;value:number;weight:number;points:number;known:boolean;reason:string}[]};version:string;score?:number;reasons:string[];contributions?:{source:string;value:number;reason:string}[]};
   content_type: ContentType;
   title: string;

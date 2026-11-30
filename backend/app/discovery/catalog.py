@@ -19,13 +19,15 @@ CATALOG_SELECT="""SELECT c.*,m.runtime_minutes,s.episode_runtime_minutes,
       FROM content c LEFT JOIN movie_details m ON m.content_id=c.id LEFT JOIN series_details s ON s.content_id=c.id
 """
 
-def catalog_query(ids=None, *, intent=None, ranking=False):
+def catalog_query(ids=None, *, intent=None, ranking=False, include_inactive=False):
+    if include_inactive and (ids is None or intent is not None):
+        raise ValueError('Inactive categories require explicit content IDs without discovery filters.')
     # Public cards retain their original query and offer ordering. Ranking only
     # transfers the fields consumed by hard_match/features/rank, not rich cards.
     fields='c.id,c.type,c.title,c.cover_url,c.release_date,c.original_language,c.popularity_score,c.average_rating,c.rating_count,c.source,c.is_adult'
     sql=(('SELECT '+fields+',m.runtime_minutes,s.episode_runtime_minutes FROM content c '
-      'LEFT JOIN movie_details m ON m.content_id=c.id LEFT JOIN series_details s ON s.content_id=c.id') if ranking else CATALOG_SELECT)+' WHERE c.type=ANY(:types)'
-    params={'types':list(ACTIVE_STORAGE_TYPES)}
+      'LEFT JOIN movie_details m ON m.content_id=c.id LEFT JOIN series_details s ON s.content_id=c.id') if ranking else CATALOG_SELECT)+(' WHERE TRUE' if include_inactive else ' WHERE c.type=ANY(:types)')
+    params={} if include_inactive else {'types':list(ACTIVE_STORAGE_TYPES)}
     if intent is not None:
         from app.config.beta import canonical_category
         params['types']=[kind for kind in ACTIVE_STORAGE_TYPES if canonical_category(kind)==intent.category]
@@ -100,10 +102,10 @@ async def ranking_cards(db,*,intent,ids=None):
     return cards
 
 
-async def catalog_cards(db, ids=None, *, intent=None):
+async def catalog_cards(db, ids=None, *, intent=None, include_inactive=False):
     started=perf_counter()
     if ids is not None and not ids:return []
-    sql,params=catalog_query(ids,intent=intent)
+    sql,params=catalog_query(ids,intent=intent,include_inactive=include_inactive)
     rows=(await db.execute(text(sql),params)).mappings().all()
     result=serialize_rows(rows)
     record=timings.get()

@@ -11,7 +11,12 @@ export function visibleLocalMessages(local:ChatEnvelope[],conversation:Conversat
 export function shouldReturnToCards(outcome:any,scope:{current:boolean;revision?:number}){return !!scope.current&&outcome?.feed_updated===true&&!outcome?.operation_replayed&&['update_intent','more'].includes(outcome.operation)&&outcome.feed_revision===scope.revision;}
 export const nearChatBottom=(y:number,height:number,content:number)=>content-y-height<96;
 
-export function chatRows(conversation:ConversationMessage[],local:ChatEnvelope[]){return [...keyedConversation(conversation).map(m=>({...m,local:undefined as ChatEnvelope|undefined})),...visibleLocalMessages(local,conversation).map(e=>({key:e.request_id+(e._local_status==='failed'?':failed':':user'),id:e.request_id+':user',role:'user' as const,content:e.message??'',local:e,catalog_references:undefined}))];}
+export function chatRows(conversation:ConversationMessage[],local:ChatEnvelope[],question?:string){
+ const committed=keyedConversation(conversation).map(m=>({...m,local:undefined as ChatEnvelope|undefined}));
+ const pending=visibleLocalMessages(local,conversation).map(e=>({key:e.request_id+(e._local_status==='failed'?':failed':':user'),id:e.request_id+':user',role:'user' as const,content:e.message??'',local:e,catalog_references:undefined}));
+ const readiness=question?[{key:'readiness:'+hash(question),id:'readiness:'+hash(question),role:'assistant' as const,content:question,local:undefined as ChatEnvelope|undefined,catalog_references:undefined}]:[];
+ return [...committed,...readiness,...pending];
+}
 
 // A title reference is always an explicit attachment; independent messages omit it.
 export function selectedChatReference(mode:ChatFocus,referenceId?:string){return mode==='title'?referenceId:undefined;}

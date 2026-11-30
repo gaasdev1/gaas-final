@@ -1,6 +1,6 @@
 import os,unittest
 from datetime import date,datetime,timezone,timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 from unittest.mock import AsyncMock,patch
 from sqlalchemy import text
 from app.models.entities import Profile,Content,UserPreference
@@ -29,10 +29,66 @@ class DiscoveryRules(unittest.TestCase):
         self.assertTrue(hard_match(card,DiscoveryIntent(category='tv',max_minutes=30),'IT',14))
         card['episode_runtime_minutes']=None;self.assertFalse(hard_match(card,DiscoveryIntent(category='tv',max_minutes=30),'IT',14))
 
+    def test_inactive_catalog_cards_require_explicit_owned_ids(self):
+        from app.discovery.catalog import catalog_query
+        content_id=uuid4()
+        query,params=catalog_query([content_id],include_inactive=True)
+        self.assertIn('WHERE TRUE AND c.id=ANY(:ids)',query)
+        self.assertEqual(params['ids'],[content_id])
+        self.assertNotIn('types',params)
+        with self.assertRaises(ValueError):
+            catalog_query(include_inactive=True)
+
     def test_informational_model_output_cannot_change_intent_or_execute_extra_fields(self):
         from pydantic import ValidationError
         with self.assertRaises(ValidationError):ChatOperation(operation='inform',assistant_message='Risposta',intent=DiscoveryIntent())
         with self.assertRaises(ValidationError):ChatOperation(operation='inform',assistant_message='Risposta',sql='DROP TABLE content')
+
+
+class DiscoveryCandidateTests(unittest.IsolatedAsyncioTestCase):
+    async def test_rating_refresh_keeps_seen_unacted_cards(self):
+        from types import SimpleNamespace
+        from app.discovery.contracts import DurablePreferences
+        passed,unacted,unseen=map(str,(uuid4(),uuid4(),uuid4()))
+        cards=[{'id':key,'title':key,'image_url':'https://example.com/test.jpg'} for key in (passed,unacted,unseen)]
+        ordered=[]
+        def rank(entries,*args):
+            ordered.extend(card['id'] for _,card in entries)
+            return ordered
+        with patch('app.discovery.store.get_settings',return_value=SimpleNamespace(discovery_region='IT',discovery_availability_max_days=14)), \
+             patch('app.discovery.store.preferences',new=AsyncMock(return_value=DurablePreferences())), \
+             patch('app.discovery.store.vocabulary',new=AsyncMock(return_value={'genres':[]})), \
+             patch('app.discovery.store.ranking_cards',new=AsyncMock(return_value=cards)), \
+             patch('app.discovery.store.decision_status',new=AsyncMock(return_value={passed:{'excluded':True}})) as statuses, \
+             patch('app.discovery.store.hard_match',return_value=True), \
+             patch('app.discovery.store.order_candidates',side_effect=rank), \
+             patch('app.discovery.signals.declared_weights',return_value={}), \
+             patch('app.discovery.signals.derived_weights',new=AsyncMock(return_value={})):
+            result=await store.candidate_order(object(),uuid4(),DiscoveryIntent(),uuid4(),[passed,unacted],include_current_search_decisions=True)
+        statuses.assert_awaited_once()
+        self.assertTrue(statuses.await_args.kwargs['include_current_search'])
+        self.assertEqual(set(result),{unacted,unseen})
+
+    async def test_auto_genre_expansion_keeps_other_filters_and_current_search_exclusions(self):
+        from types import SimpleNamespace
+        from app.api.routes.discovery import intent as update_intent
+        from app.discovery.contracts import DurablePreferences,IntentUpdate
+        user=SimpleNamespace(id=uuid4());db=SimpleNamespace(commit=AsyncMock())
+        previous_intent=DiscoveryIntent(category='tv',genres=['Animazione','Commedia'],exclude_genres=['Horror'],max_minutes=45).model_dump(mode='json')
+        next_intent=DiscoveryIntent(category='tv',exclude_genres=['Horror'],max_minutes=45).model_dump(mode='json')
+        previous={'intent':previous_intent,'conversation':[],'version':4,'feed_revision':7}
+        updated={**previous,'intent':next_intent,'version':5,'feed_revision':8}
+        with patch('app.api.routes.discovery.store.state',new=AsyncMock(return_value=previous)), \
+             patch('app.api.routes.discovery.store.preferences',new=AsyncMock(return_value=DurablePreferences())), \
+             patch('app.api.routes.discovery.store.update',new=AsyncMock(return_value=updated)) as update:
+            result=await update_intent(IntentUpdate(version=4,intent=DiscoveryIntent.model_validate(next_intent),auto_expand_genres=True),user,db)
+        written=DiscoveryIntent.model_validate(update.await_args.args[3])
+        self.assertEqual(written.genres,[])
+        self.assertEqual(written.exclude_genres,['Horror'])
+        self.assertEqual(written.max_minutes,45)
+        self.assertTrue(update.await_args.kwargs['include_current_search_decisions'])
+        self.assertEqual(result['operation'],'auto_expand_genres')
+        db.commit.assert_awaited_once()
 
 
 @unittest.skipUnless(os.getenv('GAAS_TEST_POSTGRES')=='1','Requires isolated PostgreSQL on 127.0.0.1:55432')
@@ -136,6 +192,41 @@ class DiscoveryDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second['decision_version'],1)
         self.assertEqual(await self.db.scalar(text('SELECT count(*) FROM swipes')),1)
         self.assertEqual(await self.db.scalar(text('SELECT genre_weights FROM user_preferences')),{'Commedia':0.7})
+
+    async def test_watched_rating_refresh_keeps_unacted_cards_and_excludes_current_search_decisions(self):
+        from app.discovery.decisions import save_decision
+        from app.discovery import guided
+        await self.populate('movie',40)
+        previous=await store.state(self.db,self.user.id)
+        previous=await store.update(self.db,self.user.id,previous,DiscoveryIntent().model_dump(mode='json'),[],reset=True)
+        await self.db.commit()
+        offered=await store.page(self.db,self.user.id,previous['feed_revision'],limit=20)
+        self.assertEqual(len(offered['items']),20)
+        session=await guided.start(self.db,self.user.id,previous['feed_revision'])
+        passed={card['id'] for card in offered['items'][:15]}
+        for card in offered['items'][:15]:
+            await save_decision(self.db,self.user.id,UUID(card['id']),'not_now',uuid4(),0,UUID(session['id']))
+        await save_decision(self.db,self.user.id,UUID(offered['items'][15]['id']),'watched_disliked',uuid4(),0)
+        updated=await store.state(self.db,self.user.id)
+        page=await store.page(self.db,self.user.id,updated['feed_revision'],limit=20)
+        returned={card['id'] for card in page['items']}
+        unacted={card['id'] for card in offered['items'][16:]}
+        self.assertTrue(page['items'])
+        self.assertTrue(passed.isdisjoint(returned))
+        self.assertTrue(unacted.issubset(set(map(str,updated['candidate_ids']))))
+        self.assertNotIn(offered['items'][15]['id'],returned)
+
+    async def test_vault_includes_unsaved_watched_judgments(self):
+        from app.api.routes.favorites import favorites
+        from app.discovery.decisions import save_decision
+        await self.populate('movie',1)
+        content=await self.db.scalar(text('SELECT id FROM content WHERE type=:type'),{'type':'movie'})
+        await save_decision(self.db,self.user.id,content,'watched_disliked',uuid4(),0)
+        items=await favorites(self.user,self.db)
+        judged=next(item for item in items if item['id']==str(content))
+        self.assertTrue(judged['watched'])
+        self.assertFalse(judged['saved'])
+        self.assertEqual(judged['decision_kind'],'watched_disliked')
 
     async def test_modified_rating_replaces_current_contribution_and_old_retry_cannot_overwrite_it(self):
         from fastapi import HTTPException

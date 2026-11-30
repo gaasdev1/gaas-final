@@ -89,7 +89,7 @@ async def save_decision(db,user_id,content_id,kind,request_id=None,expected_vers
         from app.discovery import store
         db.info.pop('gaas_derived',None)
         state=(await db.execute(text('SELECT * FROM discovery_states WHERE user_id=:user'),{'user':user_id})).mappings().first()
-        if state:await store.update(db,user_id,dict(state),state['intent'],state['conversation'])
+        if state:await store.update(db,user_id,dict(state),state['intent'],state['conversation'],include_current_search_decisions=kind.startswith('watched_'))
     # Durable explicit preferences are untouched. Learned taste is derived from CURRENT watched_* rows,
     # so a retry adds no delta and changing a rating replaces its contribution.
     result={'interaction_saved':True,'taste_updated':not same and (kind.startswith('watched_') or bool(previous and (previous['decision_kind'] or '').startswith('watched_'))),

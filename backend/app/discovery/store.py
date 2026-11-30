@@ -99,13 +99,13 @@ async def decision_status(db,user_id,include_current_search=True):
     return {str(row['content_id']):dict(row) for row in rows}
 
 
-async def candidate_order(db,user_id,intent,seed,seen,skip_seen=False):
+async def candidate_order(db,user_id,intent,seed,seen,skip_seen=False,include_current_search_decisions=False):
     settings=get_settings(); prefs=await preferences(db,user_id)
     from app.discovery.signals import declared_weights
     weights=declared_weights(prefs,(await vocabulary(db))['genres'])
     profile=SimpleNamespace(genre_weights=weights if intent.personalization=='usual' else {},preferred_types=prefs.categories if intent.personalization=='usual' else [])
     intent=effective_intent(intent,prefs)
-    decided={key for key,value in (await decision_status(db,user_id,include_current_search=False)).items() if value['excluded']}
+    decided={key for key,value in (await decision_status(db,user_id,include_current_search=include_current_search_decisions)).items() if value['excluded']}
     from app.discovery.signals import derived_weights
     learned={g.casefold():w for g,w in (await derived_weights(db,user_id)).items()}
     if intent.personalization=='explore':learned={}
@@ -120,11 +120,11 @@ async def candidate_order(db,user_id,intent,seed,seen,skip_seen=False):
     with span('ranking'):return order_candidates(entries,intent,profile,seed,seen,learned)
 
 
-async def update(db,user_id,previous,intent,conversation,reset=False,recompute=True,skip_seen=False):
+async def update(db,user_id,previous,intent,conversation,reset=False,recompute=True,skip_seen=False,include_current_search_decisions=False):
     parsed=DiscoveryIntent.model_validate(intent); await validate_terms(db,parsed,retained=DiscoveryIntent.model_validate(previous['intent']))
     parsed=catalog_preferences(parsed,await preferences(db,user_id))
     seed=uuid4() if reset else previous['seed']
-    candidates=await candidate_order(db,user_id,parsed,seed,previous['seen_ids'],skip_seen) if recompute else list(map(str,previous['candidate_ids']))
+    candidates=await candidate_order(db,user_id,parsed,seed,previous['seen_ids'],skip_seen,include_current_search_decisions) if recompute else list(map(str,previous['candidate_ids']))
     persist_started=perf_counter()
     result=await db.execute(text('''UPDATE discovery_states SET intent=CAST(:intent AS jsonb),conversation=CAST(:conversation AS jsonb),
       version=version+1,feed_revision=feed_revision+:feed_change,seed=:seed,candidate_ids=:candidates,initialized=true,updated_at=now()

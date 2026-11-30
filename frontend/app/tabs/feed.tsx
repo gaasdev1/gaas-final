@@ -247,6 +247,7 @@ function FeedContent() {
   useEffect(()=>{let active=true;setActionGuide(false);if(draftOwner)void AsyncStorage.getItem('gaas_actions_v1:'+draftOwner).then(value=>{if(active)setActionGuide(value!=='seen');});return()=>{active=false;};},[draftOwner]);
   const discoveryLive=useRef(discovery);discoveryLive.current=discovery;
   const visited=useRef(false);
+  const genreExpansionAttempted=useRef<{owner?:string;revision?:number}>({});
   const [filtersOpen,setFiltersOpen]=useState(false);
   const [browsed,setBrowsed]=useState<string[]>([]);
   const [category, setCategory] = useState<ContentType>(() => normalizeCategory(params.category));
@@ -420,6 +421,12 @@ function FeedContent() {
   },[item?.id]);
   useEffect(()=>{if(optimistic&&guided.session?.status==='CHOSEN'&&!guided.pending.length)setShowResults(true);},[guided.session,guided.pending.length,optimistic]);
   useEffect(()=>{const result=queue.lastReceipt;if(result?.remaining_super_likes!==undefined)discovery.updateSuperQuota(result.remaining_super_likes);},[queue.lastReceipt]);
+  useEffect(()=>{
+    const state=discovery.state,page=discovery.page,attempt=genreExpansionAttempted.current,owner=auth.profile?.id;
+    if(!owner||!discovery.ready||discovery.loading||discovery.busy||queue.loading||queue.error||queue.records.length||!state||!page||page.revision!==state.feed_revision||page.items.length||page.empty_reason!=='filters_too_restrictive'||!state.intent.genres.length||(attempt.owner===owner&&attempt.revision===state.feed_revision))return;
+    genreExpansionAttempted.current={owner,revision:state.feed_revision};
+    void discovery.expandGenres();
+  },[auth.profile?.id,discovery.ready,discovery.loading,discovery.busy,discovery.state?.feed_revision,discovery.page?.revision,discovery.page?.items.length,discovery.page?.empty_reason,queue.loading,queue.error,queue.records.length]);
   useEffect(()=>{let active=true;draftEdited.current=false;if(draftOwner)void AsyncStorage.getItem('gaas_chat_draft:'+draftOwner).then(value=>{if(active&&!draftEdited.current&&value)setAiDraft(value);});return()=>{active=false;};},[draftOwner]);
   function changeDraft(value:string){draftEdited.current=true;setAiDraft(value);if(draftOwner)void AsyncStorage.setItem('gaas_chat_draft:'+draftOwner,value);}
 
@@ -630,9 +637,10 @@ function FeedContent() {
    const scope=saveScope.current,owner=auth.profile?.id,origin=measureMotionRect(posterOrigin);
    const applicable=()=>mounted.current&&focused.current&&saveScope.current===scope&&authSession.getState().profile?.id===owner;
    try{
+    if(!await decisionQueue.drain()||!applicable())return;
     const result=await confirmedRating(()=>api.post('/swipes',{content_id:card.id,swipe_type:'right',decision_kind:kind,expected_version:card.decision_version??0,request_id:newRequestId()}));
     if(!applicable())return;
-    setRatingCard(undefined);setLocalNotice('Giudizio aggiornato.');
+    setRatingCard(undefined);setBrowsed(previous=>previous.includes(card.id)?previous:[...previous,card.id]);setLocalNotice('Giudizio aggiornato.');
     if(!result.duplicate)void origin.then(rect=>{if(applicable())cinemaRef.current?.collect(posterSource(card.image_url,416),rect,kind);});
     // Failed follow-up reads cannot turn a confirmed judgment into an uncertain write.
     void discovery.reload().catch(()=>{});void guided.reload().catch(()=>{});
@@ -743,7 +751,6 @@ function FeedContent() {
       <View testID="feed-live-fix" style={{flex:1,minHeight:0,width:'100%',maxWidth:440,alignSelf:'center'}}><View style={{flexShrink:0}}>
         <DiscoverHeader category={category} onCategory={key=>resetSession(normalizeCategory(key))} onHelp={()=>setActionGuide(true)} onConfigure={discovery.state?()=>setFiltersOpen(true):undefined}/>
 
-        <View style={{alignItems:'flex-start',paddingHorizontal:12}}>{syncNotice}</View>
         {discovery.error&&<View accessibilityRole="alert" style={styles.emptyBox}><Text style={styles.empty}>{discovery.error}</Text><Pressable accessibilityRole="button" onPress={()=>{void discovery.reload();}}><Text style={styles.empty}>Ricarica lo stato</Text></Pressable></View>}
         {!!params.category && !canonicalCategory(params.category) && <Text accessibilityLiveRegion="polite" style={styles.empty}>Questa categoria non è disponibile nella beta. Ti mostriamo Film.</Text>}
         {discovery.ready&&!optimistic&&<Text accessibilityRole="alert" style={styles.empty}>Non riesco ad avviare le decisioni. Puoi consultare il Profilo e riprovare il caricamento.</Text>}
@@ -820,12 +827,13 @@ function FeedContent() {
 
       </ScrollView>
       {!showResults&&<DecisionActions saved={savedCard===item?.id} disabled={actionsDisabled||!item} onDiscard={()=>void swipe('left')} onInterest={()=>void swipe('right')} onSave={()=>{if(item)void bookmark(item);}} onWatched={()=>{if(item)setRatingCard(item);}}/>}
+      <View style={{alignItems:'flex-start',paddingHorizontal:12}}>{syncNotice}</View>
       <View style={{flexShrink:0}}><ChatInvitation question={readinessQuestion} onPress={()=>setAiOpen(true)}/></View>{localNotice&&!showResults&&(!isTransientFeedNotice(localNotice)||!item)&&<Text accessibilityLiveRegion="polite" style={{fontFamily:v.font,color:v.colors.muted,fontSize:12,paddingHorizontal:16,paddingBottom:4}}>{localNotice}</Text>}
       </View>
 
       {actionGuide&&<Modal transparent animationType="none" onRequestClose={()=>setActionGuide(false)}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>Le tue scelte</Text><Text style={styles.empty}>Cuore: ti interessa. Scarta: non per questa ricerca. Salva: lo ritrovi nel Vault. Già visto: puoi dare un giudizio.</Text><Pressable style={styles.textAction} onPress={()=>{setActionGuide(false);if(draftOwner)void AsyncStorage.setItem('gaas_actions_v1:'+draftOwner,'seen');}}><Text style={styles.empty}>Ho capito</Text></Pressable></View></View></Modal>}
       {!!reasonCard&&<Modal transparent onRequestClose={()=>setReasonCard('')}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>Perché questa proposta?</Text><Text style={styles.empty}>{reasonCard}</Text><Text style={styles.empty}>Motivazioni dalle regole di selezione, non probabilità di gradimento.</Text><Pressable onPress={()=>setReasonCard('')}><Text style={styles.empty}>Chiudi</Text></Pressable></View></View></Modal>}
-      {ratingCard&&<Modal transparent animationType="none" onRequestClose={()=>setRatingCard(undefined)}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>{ratingCard.title}: già visto</Text><Text style={styles.empty}>Il giudizio aggiorna il gusto duraturo. Non salva automaticamente nel Vault.</Text>{(['watched_liked','watched_disliked'] as const).map(kind=><Pressable key={kind} accessibilityRole="button" disabled={axisBusy} style={[styles.primary,{flexDirection:'row',gap:10,backgroundColor:brand.colors.raised,borderWidth:1,borderColor:kind==='watched_liked'?brand.colors.accent:brand.colors.discard}]} onPress={()=>{void rateCard(ratingCard,kind);}}>{kind==='watched_liked'?<ThumbsUp size={22} color={brand.colors.accent}/>:<ThumbsDown size={22} color={brand.colors.discard}/>}<Text style={[styles.primaryText,{color:brand.colors.text}]}>{kind==='watched_liked'?'Apprezzato':'Non apprezzato'}</Text></Pressable>)}<Pressable disabled={axisBusy} accessibilityRole="button" onPress={()=>{void markSeen(ratingCard);}}><Text style={styles.empty}>Già visto, senza esprimere un giudizio</Text></Pressable><Pressable disabled={axisBusy} onPress={()=>setRatingCard(undefined)}><Text style={styles.empty}>Annulla</Text></Pressable></View></View></Modal>}
+      {ratingCard&&<Modal transparent animationType="none" onRequestClose={()=>setRatingCard(undefined)}><View style={styles.aiBackdrop}><View style={styles.premiumPanel}><Text style={styles.emptyTitle}>{ratingCard.title}: già visto</Text>{!axisBusy&&queue.records.length>0&&<Text style={styles.empty}>Una scelta precedente è ancora in verifica. Risolvi la coda prima di esprimere il giudizio.</Text>}{(['watched_liked','watched_disliked'] as const).map(kind=><Pressable key={kind} accessibilityRole="button" disabled={axisBusy} style={[styles.primary,{flexDirection:'row',gap:10,backgroundColor:brand.colors.raised,borderWidth:1,borderColor:kind==='watched_liked'?brand.colors.accent:brand.colors.discard}]} onPress={()=>{void rateCard(ratingCard,kind);}}>{kind==='watched_liked'?<ThumbsUp size={22} color={brand.colors.accent}/>:<ThumbsDown size={22} color={brand.colors.discard}/>}<Text style={[styles.primaryText,{color:brand.colors.text}]}>{kind==='watched_liked'?'Apprezzato':'Non apprezzato'}</Text></Pressable>)}<Pressable disabled={axisBusy} accessibilityRole="button" onPress={()=>{void markSeen(ratingCard);}}><Text style={styles.empty}>Già visto, senza esprimere un giudizio</Text></Pressable><Pressable disabled={axisBusy} onPress={()=>setRatingCard(undefined)}><Text style={styles.empty}>Annulla</Text></Pressable></View></View></Modal>}
       {aiOpen&&<DiscoveryChat onSaveContent={card=>void bookmark(card)} open={aiOpen} onClose={closeChat} draft={aiDraft} onDraft={changeDraft} onSend={()=>{void sendAiMessage();}} discovery={discovery} reference={chatContext?.title} referenceItem={chatContext} attachableItem={showResults?undefined:item} onAttachReference={()=>{if(item&&!aiLoading)setChatFocus({mode:'title',reference:item});}} question={readinessQuestion} onDecline={()=>void sendAiMessage('Rifiuto questa proposta')} onClearReference={()=>void changeChatFocus('independent')} onFocusChoice={mode=>{const q=[...(discovery.state?.conversation??[])].reverse().find(m=>m.role==='assistant')?.focus_question;if(q)void sendAiMessage(mode==='title'?'Simile a questo':'Nuova ricerca',mode,q.request_id);}}/>}
       <Modal visible={filtersOpen} transparent animationType="slide" onRequestClose={()=>setFiltersOpen(false)}><View style={styles.aiBackdrop}><View style={styles.aiSheet}><Pressable accessibilityRole="button" style={styles.textAction} onPress={()=>setFiltersOpen(false)}><Text style={styles.empty}>Chiudi filtri</Text></Pressable><ScrollView><Pressable accessibilityRole="button" onPress={()=>{setFiltersOpen(false);setActionGuide(true);}} style={styles.textAction}><Text style={styles.empty}>Aiuto sulle azioni</Text></Pressable>{discovery.state&&discovery.config&&<DiscoveryFilters intent={discovery.state.intent} config={discovery.config} busy={discovery.busy} onApply={discovery.updateIntent} onReset={discovery.reset}/>}</ScrollView></View></View></Modal>
       {heldAnalysis&&<ContentDetails item={heldAnalysis} onSave={()=>void bookmark(heldAnalysis)} busy={axisBusy} saved={savedCard===heldAnalysis.id} onClose={()=>setHeldAnalysis(undefined)}/>}

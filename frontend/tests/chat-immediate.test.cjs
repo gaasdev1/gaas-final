@@ -87,6 +87,12 @@ test('message identities reconcile by operation and legacy identities survive un
  assert.equal(presentation.keyedConversation([{role:'user',content:'different'},a,b,a])[1].key,old[0].key);
  const local={request_id:'OP',message:'same'},confirmed={id:'OP:user',operation_id:'OP',role:'user',content:'same'};assert.equal(presentation.chatRows([confirmed],[local]).length,1);
 });
+test('a readiness question stays before the local reply while preserving prior chat order',()=>{
+ const previous={id:'OLD:assistant',operation_id:'OLD',role:'assistant',content:'PREVIOUS AI MESSAGE'};
+ const local={request_id:'NEW',message:'MY REPLY',_local_status:'sending'};
+ const rows=presentation.chatRows([previous],[local],'READINESS QUESTION');
+ assert.deepEqual(rows.map(row=>row.content),['PREVIOUS AI MESSAGE','READINESS QUESTION','MY REPLY']);
+});
 
 test('informational response never records fresh cards and unknown cancellation cannot change focus',async()=>{
  const h=harness(),d=await h.ready();const flight=d.chat('TEST INFORMATION');await tick();h.cancelStatus('RUNNING');assert.equal(await h.render().cancelChat(),false);assert(h.render().pendingChat);h.answer();await flight;

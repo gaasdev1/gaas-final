@@ -12,6 +12,15 @@ test('rapid different cards persist locally without waiting for the first delaye
  assert.equal(await f.q.enqueue(input(1)),true);assert.equal(await f.q.enqueue(input(2)),true);await tick();assert.deepEqual(calls,['R1']);assert.equal(f.q.getState().records.length,2);
  pending.resolve();await tick();await tick();assert.deepEqual(calls,['R1','R2']);assert.equal(f.q.getState().records.length,0);
 });
+test('drain waits for queued decisions to be confirmed before a feed-changing judgment',async()=>{
+ const pending=deferred(),calls=[];const f=fixture(async r=>{calls.push(r.request_id);if(calls.length===1)await pending.promise;return ack(r,calls.length)});await f.q.setAccount('A');
+ await f.q.enqueue(input(1));await f.q.enqueue(input(2));await tick();let finished=false;const draining=f.q.drain().then(result=>{finished=true;return result;});
+ await tick();assert.equal(finished,false);pending.resolve();assert.equal(await draining,true);assert.deepEqual(calls,['R1','R2']);assert.equal(f.q.getState().records.length,0);
+});
+test('drain refuses to proceed when a previous decision has an uncertain result',async()=>{
+ const f=fixture(async()=>{throw Error('OFFLINE')});await f.q.setAccount('A');await f.q.enqueue(input(1));
+ assert.equal(await f.q.drain(),false);assert.equal(f.q.getState().records[0].phase,'uncertain');
+});
 test('same-render double activation creates one intention and one request',async()=>{
  const pending=deferred();let calls=0;const f=fixture(async r=>{calls++;await pending.promise;return ack(r)});await f.q.setAccount('A');
  assert.deepEqual(await Promise.all([f.q.enqueue(input(1)),f.q.enqueue({...input(1),request_id:'OTHER'})]),[true,false]);await tick();assert.equal(calls,1);pending.resolve();await tick();

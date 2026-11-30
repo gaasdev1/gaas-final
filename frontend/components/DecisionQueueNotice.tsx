@@ -15,7 +15,6 @@ export function DecisionQueueNotice({onRestore,compact=false,session,revision,on
  if(!problem&&!status&&!open)return null;
  async function verify(){if(busy)return;setBusy(true);try{await decisionQueue.reconcile();await onReadSession?.();}finally{setBusy(false);}}
  return <View style={{paddingHorizontal:16,gap:4}}><View style={[s.row,{justifyContent:'flex-end',flexWrap:'wrap'}]}>{status}{problem&&<Pressable accessibilityRole="button" accessibilityLabel="Salvataggi da verificare. Apri sincronizzazione" accessibilityHint="Mostra gli esiti incerti e le operazioni disponibili" onPress={()=>setOpen(true)} style={{minWidth:48,minHeight:48,alignItems:'center',justifyContent:'center'}}><CircleAlert size={22} color={v.colors.discard}/></Pressable>}</View>
- {(state.error||state.records.length>=24)&&<Text accessibilityRole="alert" style={s.muted}>Completa la sincronizzazione prima di continuare. Apri l’avviso per verificare.</Text>}
  {open&&<Sheet title="Sincronizzazione" onClose={()=>setOpen(false)}><Text style={s.body}>{syncSummary(phases)}</Text><Text style={s.muted}>In attesa: {phases.queued} · In invio: {phases.sending} · Esito incerto: {phases.uncertain} · Rifiutate: {phases.rejected}</Text><Text style={s.muted}>Riconciliate con ricevuta in questa apertura: {state.reconciledCount}</Text>
  {state.error&&<Text accessibilityRole="alert" style={s.muted}>{state.error}</Text>}
  <Button label={busy?'Verifico…':'Verifica salvataggi'} disabled={busy} onPress={()=>void verify()}/>

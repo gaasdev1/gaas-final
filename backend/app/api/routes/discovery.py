@@ -87,6 +87,8 @@ async def intent(payload:IntentUpdate,user:Profile=Depends(current_user),db:Asyn
     prefs=await store.preferences(db,user.id)
     from app.discovery.genres import genre_keys
     old_intent=DiscoveryIntent.model_validate(previous['intent'])
+    if payload.auto_expand_genres and (payload.intent.category!=old_intent.category or payload.intent.genres):
+        raise HTTPException(422,detail={'code':'invalid_genre_expansion'})
     def genre_set(values):return set().union(*(genre_keys(g) for g in values)) if values else set()
     same_search=payload.intent.category==old_intent.category and genre_set(payload.intent.genres)==genre_set(old_intent.genres)
     payload.intent.override_blocked_genres=list(old_intent.override_blocked_genres) if same_search else []
@@ -94,8 +96,10 @@ async def intent(payload:IntentUpdate,user:Profile=Depends(current_user),db:Asyn
     if any(genre_keys(g)&genre_keys(b) for g in payload.intent.genres for b in forbidden):raise HTTPException(409,detail={'code':'permanent_exclusion_conflict'})
     if not payload.refresh and payload.intent==DiscoveryIntent.model_validate(previous['intent']):return store.public_state(previous)
     history=[*previous['conversation'],*([{'role':'assistant','content':'Altre proposte con gli stessi criteri.'}] if payload.refresh else [])]
-    updated=await store.update(db,user.id,previous,payload.intent.model_dump(mode='json'),history,reset=payload.refresh,skip_seen=payload.refresh)
-    await db.commit();return store.public_state(updated)
+    updated=await store.update(db,user.id,previous,payload.intent.model_dump(mode='json'),history,reset=payload.refresh,skip_seen=payload.refresh,include_current_search_decisions=payload.auto_expand_genres)
+    await db.commit()
+    if payload.auto_expand_genres:return {'state':store.public_state(updated),'operation':'auto_expand_genres'}
+    return store.public_state(updated)
 
 
 @router.post('/reset')
