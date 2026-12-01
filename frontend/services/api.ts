@@ -1,3 +1,4 @@
+import {observeBetaResponse,observeBetaError} from './beta-analytics-runtime';
 import {Platform} from 'react-native';
 import axios from 'axios';
 import {recordUIEvent} from './diagnostics';
@@ -32,6 +33,7 @@ authApi.interceptors.response.use(response=>{
 },error=>{recordUIEvent('request_failed',{route:error?.config?.url,status:error?.response?.status??0});return Promise.reject(error);});
 api.interceptors.response.use(response=>{
  const path=(response.config.url??'').split('?')[0],method=response.config.method??'get';
+ try{observeBetaResponse(path,method,response.data,response.config.headers['X-GAAS-Operation-ID']);}catch{}
  noteUserMutation(path,method,response.data);
  if(!['get','head'].includes(method))authSession.clearBootstrap();
  recordUIEvent('request_finished',{...serverTiming(response.headers['server-timing']),route:path.replace(/[a-f0-9-]{36}/ig,':id'),duration_ms:performance.now()-(response.config.gaasStartedAt??performance.now()),status:response.status,query_count:Number(response.headers['x-gaas-query-count']),request_id:response.headers['x-gaas-request-id'],operation_id:response.config.headers['X-GAAS-Operation-ID']});
@@ -45,7 +47,7 @@ api.interceptors.response.use(response=>{
  if(response.data?.status==='CHOSEN')recordUIEvent('choice_confirmed');
  return response;
 },error=>{
- const path=error?.config?.url??'';recordUIEvent(path==='/discovery/chat'?'chat_failed':'request_failed',{status:error?.response?.status??0,request_id:error?.response?.headers?.['x-gaas-request-id']});
+ const path=error?.config?.url??'';try{observeBetaError(path,error?.config?.method??'get',error?.response?.status??0);}catch{}recordUIEvent(path==='/discovery/chat'?'chat_failed':'request_failed',{status:error?.response?.status??0,request_id:error?.response?.headers?.['x-gaas-request-id']});
  if(path==='/swipes')recordUIEvent('decision_rejected',{status:error?.response?.status??0});
  return Promise.reject(error);
 });

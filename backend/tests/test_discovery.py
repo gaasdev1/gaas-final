@@ -196,6 +196,12 @@ class DiscoveryDatabaseTests(unittest.IsolatedAsyncioTestCase):
     async def test_watched_rating_refresh_keeps_unacted_cards_and_excludes_current_search_decisions(self):
         from app.discovery.decisions import save_decision
         from app.discovery import guided
+        from pathlib import Path
+        # This test uses guided sessions; prepare their schema only in the guarded disposable DB.
+        async with self.engine.connect() as conn:
+            raw=await conn.get_raw_connection()
+            await raw.driver_connection.execute((Path(__file__).resolve().parents[1]/'supabase/migrations/20261117153906_guided_discovery.sql').read_text())
+        store._capabilities.pop(self.engine,None)
         await self.populate('movie',40)
         previous=await store.state(self.db,self.user.id)
         previous=await store.update(self.db,self.user.id,previous,DiscoveryIntent().model_dump(mode='json'),[],reset=True)

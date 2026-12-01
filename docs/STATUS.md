@@ -1,4 +1,22 @@
-# GAAS — stato al 29 novembre 2026
+# GAAS — stato al 1 dicembre 2026
+
+## Consolidamento dei rami GitHub
+
+Clone nuovo e branch locale dedicato: integrazione di1cea864 (Vault/Chat/generi)
+con6b8a87a (analitica separata). Nessuna importazione da gaas-recovered o V11.
+264 test frontend,8 servizio analitico,TypeScript e build web passati.
+50 regressioni backend pertinenti passate sul PostgreSQL isolato.
+Raccolta reale OFF; collaudo autenticato e iPhone restano aperti.
+[Provenienza, SHA, mappa e limiti](progress/GAAS-consolidamento-github-2026-12-01.md).
+
+## Raccolta dati beta separata — locale
+
+Adattatore facoltativo con consenso e buffer limitato; collector, SQLite analitico
+e pannello amministrativo separati. Raccolta reale OFF. 262 test frontend, 8 test
+servizio e TypeScript passati; integrazione HTTP e pannello verificati con dati
+sintetici. Account GAAS dedicato, iPhone fisico e predisposizione privacy/retention
+restano condizioni di attivazione per i tester.
+[Architettura, prove, misure e limiti](progress/GAAS-analitica-beta-2026-11-30.md).
 
 ## Pulsanti e navigazione a bolla
 

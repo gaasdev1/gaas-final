@@ -1,0 +1,3 @@
+data/
+evidence/*.private.*
+__pycache__/
