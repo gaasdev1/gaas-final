@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 from pydantic import model_validator,Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -77,7 +78,10 @@ class Settings(BaseSettings):
     spotify_token_url: str = "https://accounts.spotify.com/api/token"
     spotify_api_base_url: str = "https://api.spotify.com/v1"
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=Path(__file__).resolve().parents[3] / ".env",
+        extra="ignore",
+    )
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":

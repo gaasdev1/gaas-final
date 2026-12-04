@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import ARRAY, ENUM, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -77,6 +77,15 @@ class Content(Base):
     release_date: Mapped[date | None] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
     original_language: Mapped[str | None] = mapped_column(String)
+    title_language: Mapped[str | None] = mapped_column(String, nullable=True)
+    description_language: Mapped[str | None] = mapped_column(String, nullable=True)
+    translation_status: Mapped[str] = mapped_column(
+        String,
+        nullable=False,
+        default="unknown",
+        server_default=text("'unknown'"),
+    )
+    translated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     country_code: Mapped[str | None] = mapped_column(String)
     age_rating: Mapped[str | None] = mapped_column(String)
     status: Mapped[str | None] = mapped_column(String)

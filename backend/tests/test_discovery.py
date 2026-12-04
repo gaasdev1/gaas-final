@@ -3,6 +3,7 @@ from datetime import date,datetime,timezone,timedelta
 from uuid import UUID, uuid4
 from unittest.mock import AsyncMock,patch
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from app.models.entities import Profile,Content,UserPreference
 from app.discovery.contracts import DiscoveryIntent,ChatOperation
 from app.discovery.ranking import hard_match
@@ -109,6 +110,160 @@ class DiscoveryDatabaseTests(unittest.IsolatedAsyncioTestCase):
               description='Synthetic fixture confined to local tests',cover_url='https://example.com/test.jpg',release_date=date(2020,1,1),is_adult=False,
               average_rating=7,popularity_score=i%30))
         await self.db.commit()
+
+    async def test_content_translation_columns_match_schema_types_and_nullability(self):
+        rows=(await self.db.execute(text("""
+            SELECT column_name,data_type,is_nullable,column_default
+            FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='content'
+              AND column_name IN ('title_language','description_language','translation_status','translated_at')
+        """))).all()
+        columns={row.column_name:row for row in rows}
+
+        self.assertEqual(set(columns),{'title_language','description_language','translation_status','translated_at'})
+        for name in ('title_language','description_language'):
+            self.assertEqual(columns[name].data_type,'character varying')
+            self.assertEqual(columns[name].is_nullable,'YES')
+        self.assertEqual(columns['translation_status'].data_type,'character varying')
+        self.assertEqual(columns['translation_status'].is_nullable,'NO')
+        self.assertEqual(columns['translated_at'].data_type,'timestamp with time zone')
+        self.assertEqual(columns['translated_at'].is_nullable,'YES')
+        self.assertIn('unknown',columns['translation_status'].column_default)
+
+    async def test_content_translation_languages_are_independent_and_nullable(self):
+        title_only=Content(type='movie',source='tmdb',external_id='LANG_TITLE_ONLY',title='TEST title only',
+                           title_language='it-IT',description_language=None)
+        description_only=Content(type='movie',source='tmdb',external_id='LANG_DESCRIPTION_ONLY',title='TEST description only',
+                                 title_language=None,description_language='en-US')
+        neither=Content(type='movie',source='tmdb',external_id='LANG_NEITHER',title='TEST neither',
+                        title_language=None,description_language=None)
+        self.db.add_all([title_only,description_only,neither])
+        await self.db.commit()
+
+        rows=(await self.db.execute(text("""
+            SELECT external_id,title_language,description_language,translation_status
+            FROM content WHERE external_id LIKE 'LANG_%'
+        """))).all()
+        actual={row.external_id:(row.title_language,row.description_language,row.translation_status) for row in rows}
+        self.assertEqual(actual['LANG_TITLE_ONLY'],('it-IT',None,'unknown'))
+        self.assertEqual(actual['LANG_DESCRIPTION_ONLY'],(None,'en-US','unknown'))
+        self.assertEqual(actual['LANG_NEITHER'],(None,None,'unknown'))
+
+        database_default_id=uuid4()
+        await self.db.execute(text("""
+            INSERT INTO content(id,type,source,external_id,title)
+            VALUES(:id,'movie','tmdb','LANG_DATABASE_DEFAULT','TEST database default')
+        """),{'id':database_default_id})
+        self.assertEqual(
+            await self.db.scalar(text("SELECT translation_status FROM content WHERE id=:id"),{'id':database_default_id}),
+            'unknown',
+        )
+
+    async def test_new_content_rejects_null_translation_status(self):
+        with self.assertRaises(IntegrityError):
+            await self.db.execute(text("""
+                INSERT INTO content(type,source,external_id,title,translation_status)
+                VALUES('movie','tmdb','LANG_NULL_STATUS','TEST null status',NULL)
+            """))
+        await self.db.rollback()
+
+    async def test_content_translation_metadata_survives_other_field_updates_and_all_statuses(self):
+        content=Content(
+            type='movie',
+            source='tmdb',
+            external_id='LANG_UPDATE',
+            title='TEST original title',
+            title_language='it-IT',
+            description_language='en-US',
+            translation_status='completed',
+            translated_at=datetime(2026,1,2,tzinfo=timezone.utc),
+        )
+        self.db.add(content)
+        await self.db.commit()
+        await self.db.execute(text("UPDATE content SET title='TEST changed title' WHERE id=:id"),{'id':content.id})
+        values=await self.db.execute(text("""
+            SELECT title_language,description_language,translation_status,translated_at
+            FROM content WHERE id=:id
+        """),{'id':content.id})
+        preserved=values.one()
+        self.assertEqual(preserved.title_language,'it-IT')
+        self.assertEqual(preserved.description_language,'en-US')
+        self.assertEqual(preserved.translation_status,'completed')
+        self.assertEqual(preserved.translated_at,datetime(2026,1,2,tzinfo=timezone.utc))
+
+        for status in ('unknown','not_needed','pending','in_progress','completed','failed'):
+            with self.subTest(status=status):
+                await self.db.execute(text("UPDATE content SET translation_status=:status WHERE id=:id"),
+                                      {'status':status,'id':content.id})
+                actual=await self.db.scalar(text("SELECT translation_status FROM content WHERE id=:id"),{'id':content.id})
+                self.assertEqual(actual,status)
+        await self.db.commit()
+
+    async def test_translation_migration_is_idempotent_and_preserves_existing_values(self):
+        from pathlib import Path
+        content=Content(type='movie',source='tmdb',external_id='LANG_MIGRATION',title='TEST migration',
+                        title_language='it-IT',description_language='en-US',translation_status='pending')
+        self.db.add(content)
+        await self.db.commit()
+        migration=(Path(__file__).resolve().parents[1]/'supabase/migrations/20261202141207_content_translation_metadata.sql').read_text()
+        schema_before=(await self.db.execute(text("""
+            SELECT column_name,data_type,is_nullable,column_default
+            FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='content'
+              AND column_name IN ('title_language','description_language','translation_status','translated_at')
+            ORDER BY column_name
+        """))).all()
+        async with self.engine.connect() as conn:
+            raw=await conn.get_raw_connection()
+            await raw.driver_connection.execute(migration)
+        schema_after=(await self.db.execute(text("""
+            SELECT column_name,data_type,is_nullable,column_default
+            FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='content'
+              AND column_name IN ('title_language','description_language','translation_status','translated_at')
+            ORDER BY column_name
+        """))).all()
+        self.assertEqual(schema_after,schema_before)
+        row=(await self.db.execute(text("""
+            SELECT title_language,description_language,translation_status
+            FROM content WHERE id=:id
+        """),{'id':content.id})).one()
+        self.assertEqual((row.title_language,row.description_language,row.translation_status),
+                         ('it-IT','en-US','pending'))
+
+    async def test_translation_migration_adds_columns_to_legacy_content_table(self):
+        from pathlib import Path
+        await self.db.execute(text("""
+            ALTER TABLE content
+                DROP COLUMN title_language,
+                DROP COLUMN description_language,
+                DROP COLUMN translation_status,
+                DROP COLUMN translated_at
+        """))
+        await self.db.commit()
+        migration=(Path(__file__).resolve().parents[1]/'supabase/migrations/20261202141207_content_translation_metadata.sql').read_text()
+        async with self.engine.connect() as conn:
+            raw=await conn.get_raw_connection()
+            await raw.driver_connection.execute(migration)
+        columns=(await self.db.execute(text("""
+            SELECT column_name,data_type,is_nullable,column_default
+            FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='content'
+              AND column_name IN ('title_language','description_language','translation_status','translated_at')
+        """))).all()
+        self.assertEqual(
+            {row.column_name for row in columns},
+            {'title_language','description_language','translation_status','translated_at'},
+        )
+        actual={row.column_name:row for row in columns}
+        for name in ('title_language','description_language'):
+            self.assertEqual(actual[name].data_type,'character varying')
+            self.assertEqual(actual[name].is_nullable,'YES')
+        self.assertEqual(actual['translation_status'].data_type,'character varying')
+        self.assertEqual(actual['translation_status'].is_nullable,'NO')
+        self.assertIn('unknown',actual['translation_status'].column_default)
+        self.assertEqual(actual['translated_at'].data_type,'timestamp with time zone')
+        self.assertEqual(actual['translated_at'].is_nullable,'YES')
 
     async def test_migration_allows_same_provider_id_for_film_and_tv_and_preserves_ids(self):
         await self.populate('movie',1);await self.populate('series',1)
@@ -265,8 +420,473 @@ class DiscoveryDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.db.scalar(text('SELECT count(*) FROM content_providers')),2)
         await persist(self.db,fixture,{'results':{}},'tv','IT','https://image.tmdb.org/t/p/w500');await self.db.commit()
         self.assertEqual(await self.db.scalar(text('SELECT count(*) FROM content')),2)
-        self.assertEqual(await persist(self.db,{**fixture,'overview':''},offers,'movie','IT','https://image.tmdb.org/t/p/w500'),'discarded')
+        self.assertEqual(await persist(self.db,{**fixture,'overview':''},offers,'movie','IT','https://image.tmdb.org/t/p/w500'),'updated')
         self.assertTrue(await self.db.scalar(text("SELECT description<>'' FROM content WHERE id=:id"),{'id':original}))
+
+    async def test_unreliable_regional_provider_response_preserves_existing_availability(self):
+        from app.ingestion.tmdb_catalog import persist
+        content=Content(
+            type='movie',source='tmdb',external_id='120',title='Existing title',
+            description='Existing description',cover_url='https://example.com/existing.jpg',
+            release_date=date(2000,1,1),is_adult=False,
+        )
+        self.db.add(content)
+        await self.db.flush()
+        provider_id=uuid4()
+        await self.db.execute(text("""
+            INSERT INTO providers(id,name,provider_type)
+            VALUES(:id,'TEST ONLY Existing Provider','streaming')
+        """),{'id':provider_id})
+        await self.db.execute(text("""
+            INSERT INTO content_providers(content_id,provider_id,availability_type,region_code,url)
+            VALUES(:content,:provider,'flatrate','IT','https://www.themoviedb.org/movie/120/watch')
+        """),{'content':content.id,'provider':provider_id})
+        await self.db.commit()
+        details={
+            'id':120,'adult':False,'title':'Updated title','overview':'Updated description',
+            'poster_path':'/updated.jpg','release_date':'2000-01-01',
+        }
+
+        for offers in (
+            {'id':120,'results':{}},
+            {'id':120,'results':{'IT':{'flatrate':[]}}},
+        ):
+            result=await persist(
+                self.db,details,offers,'movie','IT','https://image.tmdb.org/t/p/w500'
+            )
+            await self.db.commit()
+            self.assertEqual(result,'updated')
+            self.assertEqual(
+                await self.db.scalar(text("""
+                    SELECT count(*) FROM content_providers
+                    WHERE content_id=:content AND region_code='IT'
+                """),{'content':content.id}),
+                1,
+            )
+
+    async def test_reliable_region_payload_replaces_only_that_regions_availability(self):
+        from app.ingestion.tmdb_catalog import persist
+        content=Content(
+            type='movie',source='tmdb',external_id='122',title='Existing title',
+            description='Existing description',cover_url='https://example.com/existing.jpg',
+            release_date=date(2000,1,1),is_adult=False,
+        )
+        self.db.add(content)
+        await self.db.flush()
+        old_provider_id=uuid4()
+        await self.db.execute(text("""
+            INSERT INTO providers(id,name,provider_type)
+            VALUES(:id,'TEST ONLY Existing Provider','streaming')
+        """),{'id':old_provider_id})
+        await self.db.execute(text("""
+            INSERT INTO content_providers(content_id,provider_id,availability_type,region_code,url)
+            VALUES(:content,:provider,'flatrate','IT','https://www.themoviedb.org/movie/122/watch'),
+                  (:content,:provider,'flatrate','FR','https://www.themoviedb.org/movie/122/watch')
+        """),{'content':content.id,'provider':old_provider_id})
+        await self.db.commit()
+        details={
+            'id':122,'adult':False,'title':'Updated title','overview':'Updated description',
+            'poster_path':'/updated.jpg','release_date':'2000-01-01',
+        }
+
+        result=await persist(
+            self.db,
+            details,
+            {'id':122,'results':{'IT':{
+                'link':'https://www.themoviedb.org/movie/122/watch',
+                'flatrate':[],
+            }}},
+            'movie','IT','https://image.tmdb.org/t/p/w500',
+        )
+        await self.db.commit()
+        self.assertEqual(result,'updated')
+        self.assertEqual(await self.db.scalar(text("""
+            SELECT count(*) FROM content_providers
+            WHERE content_id=:content AND region_code='IT'
+        """),{'content':content.id}),0)
+        self.assertEqual(await self.db.scalar(text("""
+            SELECT count(*) FROM content_providers
+            WHERE content_id=:content AND region_code='FR'
+        """),{'content':content.id}),1)
+
+        result=await persist(
+            self.db,
+            details,
+            {'id':122,'results':{'IT':{
+                'link':'https://www.themoviedb.org/movie/122/watch',
+                'flatrate':[{'provider_id':8,'provider_name':'TEST ONLY Replacement Provider'}],
+            }}},
+            'movie','IT','https://image.tmdb.org/t/p/w500',
+        )
+        await self.db.commit()
+        rows=(await self.db.execute(text("""
+            SELECT cp.region_code,p.name,cp.availability_type
+            FROM content_providers cp JOIN providers p ON p.id=cp.provider_id
+            WHERE cp.content_id=:content
+        """),{'content':content.id})).all()
+        self.assertEqual(result,'updated')
+        self.assertEqual(
+            {(row.region_code,row.name,row.availability_type) for row in rows},
+            {
+                ('IT','TEST ONLY Replacement Provider','flatrate'),
+                ('FR','TEST ONLY Existing Provider','flatrate'),
+            },
+        )
+
+    async def test_series_upsert_preserves_in_production_when_tmdb_omits_value(self):
+        from app.ingestion.tmdb_catalog import persist
+        content=Content(
+            type='series',source='tmdb',external_id='121',title='Existing series',
+            description='Existing description',cover_url='https://example.com/existing.jpg',
+            release_date=date(2000,1,1),is_adult=False,
+        )
+        self.db.add(content)
+        await self.db.flush()
+        await self.db.execute(text("""
+            INSERT INTO series_details(content_id,in_production)
+            VALUES(:content,true)
+        """),{'content':content.id})
+        await self.db.commit()
+        details={
+            'id':121,'adult':False,'name':'Updated series','overview':'Updated description',
+            'poster_path':'/updated.jpg','first_air_date':'2000-01-01',
+        }
+
+        result=await persist(
+            self.db,details,{'id':121,'results':{}},'tv','IT','https://image.tmdb.org/t/p/w500'
+        )
+        await self.db.commit()
+
+        self.assertEqual(result,'updated')
+        self.assertTrue(await self.db.scalar(text("""
+            SELECT in_production FROM series_details WHERE content_id=:content
+        """),{'content':content.id}))
+
+    async def test_ingestion_saves_title_and_description_languages_independently(self):
+        from app.ingestion.tmdb_catalog import persist
+        italian={'id':110,'adult':False,'title':'Titolo italiano','overview':'   ','poster_path':'/it.jpg',
+                 'release_date':'2000-01-01','original_language':'ja'}
+        english={'id':110,'adult':False,'title':'English title','overview':'English overview','poster_path':'/en.jpg'}
+        result=await persist(
+            self.db,italian,{'results':{}},'movie','IT','https://image.tmdb.org/t/p/w500',english
+        )
+        await self.db.commit()
+        row=(await self.db.execute(text("""
+            SELECT title,description,title_language,description_language,translation_status,original_language,cover_url
+            FROM content WHERE external_id='110'
+        """))).one()
+
+        self.assertEqual(result,'imported')
+        self.assertEqual(row.title,'Titolo italiano')
+        self.assertEqual(row.title_language,'it-IT')
+        self.assertEqual(row.description,'English overview')
+        self.assertEqual(row.description_language,'en-US')
+        self.assertEqual(row.translation_status,'pending')
+        self.assertEqual(row.original_language,'ja')
+        self.assertEqual(row.cover_url,'https://image.tmdb.org/t/p/w500/it.jpg')
+
+    async def test_existing_text_priority_is_applied_independently_per_field(self):
+        from app.ingestion.tmdb_catalog import persist
+        existing=Content(
+            type='movie',source='tmdb',external_id='111',title='Titolo italiano conservato',
+            description=None,title_language='it-IT',description_language=None,
+        )
+        self.db.add(existing)
+        await self.db.commit()
+        italian={'id':111,'adult':False,'title':'  ','overview':'','poster_path':'/it.jpg',
+                 'release_date':'2000-01-01','original_language':'en'}
+        english={'id':111,'adult':False,'title':'English title','overview':'English overview','poster_path':'/en.jpg'}
+
+        await persist(self.db,italian,{'results':{}},'movie','IT','https://image.tmdb.org/t/p/w500',english)
+        await self.db.commit()
+        row=(await self.db.execute(text("""
+            SELECT title,description,title_language,description_language,translation_status
+            FROM content WHERE external_id='111'
+        """))).one()
+        self.assertEqual(row.title,'Titolo italiano conservato')
+        self.assertEqual(row.title_language,'it-IT')
+        self.assertEqual(row.description,'English overview')
+        self.assertEqual(row.description_language,'en-US')
+        self.assertEqual(row.translation_status,'pending')
+
+        italian['overview']='Nuova descrizione italiana'
+        await persist(self.db,italian,{'results':{}},'movie','IT','https://image.tmdb.org/t/p/w500',english)
+        await self.db.commit()
+        row=(await self.db.execute(text("""
+            SELECT title,description,title_language,description_language,translation_status
+            FROM content WHERE external_id='111'
+        """))).one()
+        self.assertEqual(row.title,'Titolo italiano conservato')
+        self.assertEqual(row.title_language,'it-IT')
+        self.assertEqual(row.description,'Nuova descrizione italiana')
+        self.assertEqual(row.description_language,'it-IT')
+        self.assertEqual(row.translation_status,'not_needed')
+
+    async def test_unknown_existing_text_is_protected_from_english_but_replaced_by_italian(self):
+        from app.ingestion.tmdb_catalog import persist
+        existing=Content(
+            type='movie',source='tmdb',external_id='112',title='Titolo non classificato',
+            description='Descrizione non classificata',title_language=None,description_language='unknown',
+        )
+        self.db.add(existing)
+        await self.db.commit()
+        italian={'id':112,'adult':False,'title':'','overview':'Descrizione italiana','poster_path':'/it.jpg',
+                 'release_date':'2000-01-01','original_language':'en'}
+        english={'id':112,'adult':False,'title':'English title','overview':'English overview','poster_path':'/en.jpg'}
+
+        await persist(self.db,italian,{'results':{}},'movie','IT','https://image.tmdb.org/t/p/w500',english)
+        await self.db.commit()
+        row=(await self.db.execute(text("""
+            SELECT title,description,title_language,description_language,translation_status
+            FROM content WHERE external_id='112'
+        """))).one()
+        self.assertEqual(row.title,'Titolo non classificato')
+        self.assertIsNone(row.title_language)
+        self.assertEqual(row.description,'Descrizione italiana')
+        self.assertEqual(row.description_language,'it-IT')
+        self.assertEqual(row.translation_status,'unknown')
+
+    async def test_existing_english_values_refresh_from_english_fallback(self):
+        from app.ingestion.tmdb_catalog import persist
+        existing=Content(
+            type='movie',source='tmdb',external_id='113',title='Old English title',
+            description='Old English overview',title_language='en-US',description_language='en-US',
+            translation_status='pending',
+        )
+        self.db.add(existing)
+        await self.db.commit()
+        italian={'id':113,'adult':False,'title':'','overview':'','poster_path':'/it.jpg',
+                 'release_date':'2000-01-01','original_language':'ja'}
+        english={'id':113,'adult':False,'title':'New English title','overview':'New English overview','poster_path':'/en.jpg'}
+
+        await persist(self.db,italian,{'results':{}},'movie','IT','https://image.tmdb.org/t/p/w500',english)
+        await self.db.commit()
+        row=(await self.db.execute(text("""
+            SELECT title,description,title_language,description_language,translation_status
+            FROM content WHERE external_id='113'
+        """))).one()
+        self.assertEqual(row.title,'New English title')
+        self.assertEqual(row.description,'New English overview')
+        self.assertEqual(row.title_language,'en-US')
+        self.assertEqual(row.description_language,'en-US')
+        self.assertEqual(row.translation_status,'pending')
+
+    async def test_multilingual_upsert_prioritizes_each_field_and_recomputes_status(self):
+        from app.ingestion.tmdb_catalog import persist
+        existing=Content(
+            type='movie',source='tmdb',external_id='114',title='Titolo italiano originale',
+            description='Old English overview',cover_url='https://example.com/old.jpg',
+            title_language='it-IT',description_language='en-US',translation_status='pending',
+        )
+        self.db.add(existing)
+        await self.db.commit()
+        italian={'id':114,'adult':False,'title':'','overview':'','poster_path':'/it.jpg',
+                 'release_date':'2000-01-01','original_language':'ja'}
+        english={'id':114,'adult':False,'title':'English title refresh',
+                 'overview':'English overview refresh','poster_path':'/en.jpg'}
+
+        await persist(self.db,italian,{'results':{}},'movie','IT','https://image.tmdb.org/t/p/w500',english)
+        await self.db.commit()
+        row=(await self.db.execute(text("""
+            SELECT title,description,title_language,description_language,translation_status
+            FROM content WHERE external_id='114'
+        """))).one()
+        self.assertEqual(row.title,'Titolo italiano originale')
+        self.assertEqual(row.title_language,'it-IT')
+        self.assertEqual(row.description,'English overview refresh')
+        self.assertEqual(row.description_language,'en-US')
+        self.assertEqual(row.translation_status,'pending')
+
+        italian.update(title='Nuovo titolo italiano',overview='Nuova descrizione italiana')
+        await persist(self.db,italian,{'results':{}},'movie','IT','https://image.tmdb.org/t/p/w500',english)
+        await self.db.commit()
+        row=(await self.db.execute(text("""
+            SELECT title,description,title_language,description_language,translation_status
+            FROM content WHERE external_id='114'
+        """))).one()
+        self.assertEqual(row.title,'Nuovo titolo italiano')
+        self.assertEqual(row.description,'Nuova descrizione italiana')
+        self.assertEqual(row.title_language,'it-IT')
+        self.assertEqual(row.description_language,'it-IT')
+        self.assertEqual(row.translation_status,'not_needed')
+
+    async def test_multilingual_upsert_preserves_unknown_text_for_english_and_replaces_it_with_italian(self):
+        from app.ingestion.tmdb_catalog import persist
+        existing=Content(
+            type='movie',source='tmdb',external_id='115',title='Titolo non classificato',
+            description='Descrizione non classificata',cover_url='https://example.com/old.jpg',
+            title_language=None,description_language='unknown',
+        )
+        self.db.add(existing)
+        await self.db.commit()
+        italian={'id':115,'adult':False,'title':'','overview':'','poster_path':'/it.jpg',
+                 'release_date':'2000-01-01','original_language':'en'}
+        english={'id':115,'adult':False,'title':'English title','overview':'English overview','poster_path':'/en.jpg'}
+
+        await persist(self.db,italian,{'results':{}},'movie','IT','https://image.tmdb.org/t/p/w500',english)
+        await self.db.commit()
+        row=(await self.db.execute(text("""
+            SELECT title,description,title_language,description_language,translation_status
+            FROM content WHERE external_id='115'
+        """))).one()
+        self.assertEqual(row.title,'Titolo non classificato')
+        self.assertIsNone(row.title_language)
+        self.assertEqual(row.description,'Descrizione non classificata')
+        self.assertEqual(row.description_language,'unknown')
+        self.assertEqual(row.translation_status,'unknown')
+
+        italian.update(title='Titolo italiano',overview='Descrizione italiana')
+        await persist(self.db,italian,{'results':{}},'movie','IT','https://image.tmdb.org/t/p/w500',english)
+        await self.db.commit()
+        row=(await self.db.execute(text("""
+            SELECT title,description,title_language,description_language,translation_status
+            FROM content WHERE external_id='115'
+        """))).one()
+        self.assertEqual(row.title,'Titolo italiano')
+        self.assertEqual(row.description,'Descrizione italiana')
+        self.assertEqual(row.title_language,'it-IT')
+        self.assertEqual(row.description_language,'it-IT')
+        self.assertEqual(row.translation_status,'not_needed')
+
+    async def test_incomplete_existing_record_can_be_updated_without_description(self):
+        from app.ingestion.tmdb_catalog import persist
+        existing=Content(
+            type='movie',source='tmdb',external_id='116',title='Titolo esistente',
+            description=None,cover_url='https://example.com/existing.jpg',title_language='it-IT',
+        )
+        self.db.add(existing)
+        await self.db.commit()
+        italian={'id':116,'adult':False,'title':'Titolo candidato','overview':'','poster_path':'/new.jpg',
+                 'release_date':'2000-01-01','original_language':'ja'}
+        english={'id':116,'adult':False,'title':'English candidate','overview':'   ','poster_path':'/en.jpg'}
+
+        result=await persist(
+            self.db,italian,{'results':{}},'movie','IT','https://image.tmdb.org/t/p/w500',english
+        )
+        await self.db.commit()
+        row=(await self.db.execute(text("""
+            SELECT title,description,cover_url FROM content WHERE external_id='116'
+        """))).one()
+        self.assertEqual(result,'updated')
+        self.assertEqual(row.title,'Titolo candidato')
+        self.assertIsNone(row.description)
+        self.assertEqual(row.cover_url,'https://image.tmdb.org/t/p/w500/new.jpg')
+
+    async def test_existing_poster_satisfies_upsert_when_tmdb_has_no_poster(self):
+        from app.ingestion.tmdb_catalog import persist
+        existing=Content(
+            type='movie',source='tmdb',external_id='117',title='Titolo precedente',
+            description='Descrizione precedente',cover_url='https://example.com/saved.jpg',
+            title_language='it-IT',description_language='it-IT',
+        )
+        self.db.add(existing)
+        await self.db.commit()
+        italian={'id':117,'adult':False,'title':'Nuovo titolo','overview':'Nuova descrizione','poster_path':'',
+                 'release_date':'2000-01-01','original_language':'ja'}
+        english={'id':117,'adult':False,'title':'English title','overview':'English overview','poster_path':'  '}
+
+        result=await persist(
+            self.db,italian,{'results':{}},'movie','IT','https://image.tmdb.org/t/p/w500',english
+        )
+        await self.db.commit()
+        row=(await self.db.execute(text("""
+            SELECT title,description,title_language,description_language,cover_url,translation_status
+            FROM content WHERE external_id='117'
+        """))).one()
+        self.assertEqual(result,'updated')
+        self.assertEqual(row.title,'Nuovo titolo')
+        self.assertEqual(row.description,'Nuova descrizione')
+        self.assertEqual(row.cover_url,'https://example.com/saved.jpg')
+        self.assertEqual(row.translation_status,'not_needed')
+
+    async def test_concurrent_english_upsert_preserves_latest_italian_values_and_status(self):
+        import asyncio
+        from app.ingestion.tmdb_catalog import persist
+        existing=Content(
+            type='movie',source='tmdb',external_id='118',title='Old English title',
+            description='Old English overview',cover_url='https://example.com/saved.jpg',
+            title_language='en-US',description_language='en-US',translation_status='pending',
+        )
+        self.db.add(existing)
+        await self.db.commit()
+        blocker=self.sessions()
+        worker=self.sessions()
+        upsert_ready=asyncio.Event()
+        continue_upsert=asyncio.Event()
+
+        class PausedUpsert:
+            def __init__(self,session):
+                self.session=session
+
+            async def execute(self,statement,*args,**kwargs):
+                if getattr(statement,'is_insert',False) and getattr(getattr(statement,'table',None),'name',None)=='content':
+                    upsert_ready.set()
+                    await continue_upsert.wait()
+                return await self.session.execute(statement,*args,**kwargs)
+
+        italian={'id':118,'adult':False,'title':'','overview':'','poster_path':'/new.jpg',
+                 'release_date':'2000-01-01','original_language':'ja'}
+        english={'id':118,'adult':False,'title':'English refresh','overview':'English refresh',
+                 'poster_path':'/en.jpg'}
+        task=asyncio.create_task(persist(
+            PausedUpsert(worker),italian,{'results':{}},'movie','IT','https://image.tmdb.org/t/p/w500',english
+        ))
+        try:
+            await asyncio.wait_for(upsert_ready.wait(),timeout=5)
+            await blocker.execute(text("""
+                UPDATE content
+                SET title='Latest Italian title',description='Latest Italian overview',
+                    title_language='it-IT',description_language='it-IT',
+                    translation_status='not_needed'
+                WHERE external_id='118'
+            """))
+            continue_upsert.set()
+            waiting=False
+            for _ in range(300):
+                waiting=await self.db.scalar(text("""
+                    SELECT EXISTS(
+                        SELECT 1 FROM pg_stat_activity
+                        WHERE datname=current_database()
+                          AND wait_event_type='Lock'
+                          AND query ILIKE '%INSERT INTO content%'
+                          AND query ILIKE '%ON CONFLICT%'
+                    )
+                """))
+                if waiting:break
+                if task.done():
+                    await task
+                    break
+                await asyncio.sleep(0.01)
+            activity=(await self.db.execute(text("""
+                SELECT pid,state,wait_event_type,wait_event,left(query,180) AS query
+                FROM pg_stat_activity
+                WHERE datname=current_database() AND pid<>pg_backend_pid()
+            """))).all()
+            self.assertTrue(
+                waiting,
+                f'English upsert did not reach the controlled conflict point: {activity!r}',
+            )
+            await blocker.commit()
+            self.assertEqual(await asyncio.wait_for(task,timeout=5),'updated')
+            await worker.commit()
+        finally:
+            continue_upsert.set()
+            if blocker.in_transaction():await blocker.rollback()
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task,return_exceptions=True)
+            await worker.close()
+            await blocker.close()
+
+        row=(await self.db.execute(text("""
+            SELECT title,description,title_language,description_language,translation_status
+            FROM content WHERE external_id='118'
+        """))).one()
+        self.assertEqual(row.title,'Latest Italian title')
+        self.assertEqual(row.description,'Latest Italian overview')
+        self.assertEqual(row.title_language,'it-IT')
+        self.assertEqual(row.description_language,'it-IT')
+        self.assertEqual(row.translation_status,'not_needed')
 
     async def test_chat_changes_shared_intent_but_informational_reply_does_not_change_feed(self):
         from app.api.routes.discovery import chat,reset

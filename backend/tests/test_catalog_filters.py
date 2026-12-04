@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from sqlalchemy import text
 from app.discovery.contracts import DiscoveryIntent,DurablePreferences
 from app.discovery.catalog_filters import chat_filter_operation
-from app.discovery.catalog import audience_rating,catalog_query,ranking_cards
+from app.discovery.catalog import audience_rating,catalog_query,ranking_cards,serialize_rows
 from app.discovery.ranking import hard_match
 from app.discovery.store import effective_intent
 from test_compatibility_sessions import CompatibilitySessionTests
@@ -27,6 +27,31 @@ class FilterRules(unittest.TestCase):
  def test_shared_sql_and_hard_match_threshold(self):
   sql,args=catalog_query(intent=DiscoveryIntent(min_year=2000,max_year=2020,min_public_rating=7.5),ranking=True)
   self.assertEqual(args['min_public_rating'],7.5);self.assertIn('rating_count>0',sql);self.assertIn('make_date',sql)
+ def test_all_catalog_projections_hide_movie_runtime_for_non_movies(self):
+  expected="CASE WHEN c.type='movie' THEN m.runtime_minutes END AS runtime_minutes"
+  for ranking in (False,True):
+   with self.subTest(ranking=ranking):
+    sql,_=catalog_query(ranking=ranking,intent=DiscoveryIntent() if ranking else None)
+    self.assertIn(expected,sql)
+ def test_coexisting_specialized_rows_serialize_only_type_appropriate_runtime(self):
+  def card_for(content_type,runtime,episode_runtime):
+   row={
+    'id':'00000000-0000-0000-0000-000000000123','type':content_type,'title':'Test title',
+    'description':'Test description','cover_url':None,'release_date':date(2016,3,4),
+    'source':'tmdb','external_id':'67534','official_url':None,'preview_url':None,
+    'original_language':'ja','country_code':None,'status':None,'updated_at':None,
+    'popularity_score':0,'average_rating':0,'rating_count':0,'is_adult':False,
+    'genre_names':[],'tag_names':[],'saved_offers':[],
+    'runtime_minutes':runtime,'episode_runtime_minutes':episode_runtime,
+   }
+   return serialize_rows([row])[0][1]
+
+  series_card=card_for('series',None,8)
+  self.assertIsNone(series_card['runtime_minutes'])
+  self.assertEqual(series_card['episode_runtime_minutes'],8)
+  movie_card=card_for('movie',28,None)
+  self.assertEqual(movie_card['runtime_minutes'],28)
+  self.assertIsNone(movie_card['episode_runtime_minutes'])
  def test_temporary_chat_keeps_other_criteria_and_requires_consent_for_preferences(self):
   previous=DiscoveryIntent(genres=['Drama'],max_minutes=100,languages=['it']).model_dump(mode='json');prefs=DurablePreferences(min_public_rating=8)
   op=chat_filter_operation('Film dal 1990 al 2020, voto minimo 7,5',previous,prefs)

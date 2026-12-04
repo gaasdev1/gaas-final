@@ -10,8 +10,9 @@ from time import monotonic,perf_counter
 from app.discovery.timing import timings
 _vocabulary=WeakKeyDictionary()
 
+RUNTIME_PROJECTION="CASE WHEN c.type='movie' THEN m.runtime_minutes END AS runtime_minutes,s.episode_runtime_minutes"
 
-CATALOG_SELECT="""SELECT c.*,m.runtime_minutes,s.episode_runtime_minutes,
+CATALOG_SELECT="""SELECT c.*,"""+RUNTIME_PROJECTION+""",
       COALESCE((SELECT jsonb_agg(g.name ORDER BY g.name) FROM content_genres cg JOIN genres g ON g.id=cg.genre_id WHERE cg.content_id=c.id),'[]'::jsonb) genre_names,
       COALESCE((SELECT jsonb_agg(t.name ORDER BY t.name) FROM content_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.content_id=c.id),'[]'::jsonb) tag_names,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('provider_id',p.id::text,'name',p.name,'catalog_id',p.tmdb_id,'region',cp.region_code,'mode',cp.availability_type,
@@ -25,7 +26,7 @@ def catalog_query(ids=None, *, intent=None, ranking=False, include_inactive=Fals
     # Public cards retain their original query and offer ordering. Ranking only
     # transfers the fields consumed by hard_match/features/rank, not rich cards.
     fields='c.id,c.type,c.title,c.cover_url,c.release_date,c.original_language,c.popularity_score,c.average_rating,c.rating_count,c.source,c.is_adult'
-    sql=(('SELECT '+fields+',m.runtime_minutes,s.episode_runtime_minutes FROM content c '
+    sql=(('SELECT '+fields+','+RUNTIME_PROJECTION+' FROM content c '
       'LEFT JOIN movie_details m ON m.content_id=c.id LEFT JOIN series_details s ON s.content_id=c.id') if ranking else CATALOG_SELECT)+(' WHERE TRUE' if include_inactive else ' WHERE c.type=ANY(:types)')
     params={} if include_inactive else {'types':list(ACTIVE_STORAGE_TYPES)}
     if intent is not None:

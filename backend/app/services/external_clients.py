@@ -7,6 +7,18 @@ import httpx
 from app.config.settings import get_settings
 
 
+class TMDBHTTPError(RuntimeError):
+    def __init__(self, status_code: int, *, unavailable: bool = False) -> None:
+        self.status_code = status_code
+        self.unavailable = unavailable
+        message = (
+            f'TMDB unavailable HTTP {status_code}'
+            if unavailable
+            else f'TMDB HTTP {status_code}'
+        )
+        super().__init__(message)
+
+
 class ExternalApiClient:
     def __init__(self) -> None:
         self.settings = get_settings()
@@ -90,11 +102,11 @@ class ExternalApiClient:
                     if attempt==2:raise RuntimeError('TMDB network/timeout after bounded retries') from None
                     await asyncio.sleep(2**attempt);continue
                 if response.status_code==429 or response.status_code>=500:
-                    if attempt==2:raise RuntimeError(f'TMDB unavailable HTTP {response.status_code}')
+                    if attempt==2:raise TMDBHTTPError(response.status_code,unavailable=True)
                     try:pause=float(response.headers.get('Retry-After',2**attempt))
                     except ValueError:pause=2**attempt
                     await asyncio.sleep(min(5,max(0.5,pause)));continue
-                if response.status_code!=200:raise RuntimeError(f'TMDB HTTP {response.status_code}')
+                if response.status_code!=200:raise TMDBHTTPError(response.status_code)
                 return response.json()
             raise RuntimeError('TMDB retry limit')
         finally:

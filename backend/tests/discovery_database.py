@@ -35,7 +35,9 @@ async def fresh_database(seed_existing=False):
             await conn.execute(text("INSERT INTO swipes(id,user_id,content_id,action) VALUES(gen_random_uuid(),'00000000-0000-4000-8000-000000000077','00000000-0000-4000-8000-000000000078','like')"))
             await conn.execute(text("INSERT INTO watchlist(id,user_id,content_id,watched) VALUES(gen_random_uuid(),'00000000-0000-4000-8000-000000000077','00000000-0000-4000-8000-000000000078',false)"))
     sql=(Path(__file__).resolve().parents[1]/'supabase/migrations/20261117103717_discovery_beta.sql').read_text()
+    translation_sql=(Path(__file__).resolve().parents[1]/'supabase/migrations/20261202141207_content_translation_metadata.sql').read_text()
     async with engine.connect() as conn:
         raw=await conn.get_raw_connection()
         await raw.driver_connection.execute(sql)
+        await raw.driver_connection.execute(translation_sql)
     return engine,async_sessionmaker(engine,expire_on_commit=False)
