@@ -3,6 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const noticeFile=path.resolve(__dirname,'../services/action-notice.ts'),noticeModule=new Module(noticeFile);noticeModule._compile(ts.transpileModule(fs.readFileSync(noticeFile,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,noticeFile);
 let records=[];const primitive=kind=>props=>{records.push({kind,...props});return React.createElement('div',{'data-kind':kind,'data-label':props.accessibilityLabel},props.children);};
 const cache=new Map();function load(file){const name=path.resolve(__dirname,'..',file);if(cache.has(name))return cache.get(name).exports;const m=new Module(name);cache.set(name,m);m.paths=Module._nodeModulePaths(path.dirname(name));m.require=n=>{
+  if(/^\.\/brand\/(PlayRelay|VaultSeal|MatchWordmark)$/.test(n))return require('./brand-motion-stub.cjs');
  if(n==='react-native')return {Platform:{OS:'web',select:x=>x.web},StyleSheet:{create:x=>x},useWindowDimensions:()=>({width:390,height:844,fontScale:1}),...Object.fromEntries(['View','Text','Pressable','ScrollView','Modal','Image','ImageBackground','ActivityIndicator'].map(k=>[k,primitive(k)]))};
  if(n==='react-native-reanimated')return {__esModule:true,default:{View:primitive('Animated')},useSharedValue:value=>({value}),useAnimatedStyle:fn=>fn(),interpolateColor:(_,__,colors)=>colors[0]};
  if(n==='lucide-react-native')return new Proxy({},{get:(_,name)=>primitive('Icon:'+String(name))});
@@ -27,15 +28,22 @@ test('milestone keeps an accessible unlocked state and opens its criterion witho
  const {ProfileAchievement}=load('components/ProfileAchievement.tsx');let opened=0;const html=render(ProfileAchievement,{id:'choice',title:'Prima scelta',earned:true,fresh:false,onPress:()=>opened++});
  assert(!html.includes('>Raggiunto<'));assert(records.some(r=>r.kind==='Icon:Check'));const button=records.find(r=>r.kind==='Pressable');assert(button.accessibilityLabel.includes('raggiunto'));button.onPress();assert.equal(opened,1);
 });
-test('Per te position is announced as a sequence and actual backend popularity remains in the reasons',()=>{
+test('Per te position is announced and technical fallback labels do not imply personal evidence',()=>{
  const {ForYouPage}=load('components/ForYouPage.tsx'),{forYouReasons}=load('services/for-you-reasons.ts');const sample={...item,selection_label:'Popolare nel catalogo',affinity:{reasons:['Un genere che segui.']}};
  const html=render(ForYouPage,{item:sample,index:3,total:5,height:600,busy:false,saved:false,onOpen:()=>{},onReason:()=>{},onSave:()=>{}});
- assert(records.some(r=>r.accessibilityLabel==='Proposta 4 di 5'));assert(!html.includes('4 / 5'));assert(html.includes('Popolare nel catalogo'));assert.deepEqual(forYouReasons(sample),['Un genere che segui.','Popolare nel catalogo']);assert.deepEqual(forYouReasons({...item}),[]);
+ assert(records.some(r=>r.accessibilityLabel==='Proposta 4 di 5'));assert(!html.includes('4 / 5'));assert(html.includes('Popolare nel catalogo'));assert(forYouReasons(sample)[0].includes('scoperta'));assert(!forYouReasons(sample).includes('Un genere che segui.'));
 });
 test('alternative details, independent saving and choosing invoke only their own callbacks',()=>{
  const {MatchAlternative}=load('components/MatchAlternative.tsx');const calls=[];render(MatchAlternative,{item,reason:'Una ragione specifica.',disabled:false,canChoose:true,onOpen:()=>calls.push('open'),onSave:()=>calls.push('save'),onChoose:()=>calls.push('choose'),onReason:()=>calls.push('reason')});
  for(const [label,expected] of [['Dettagli di '+item.title,'open'],['Salva nel Vault: '+item.title,'save'],['Scegli '+item.title,'choose']]){const action=records.find(r=>r.accessibilityLabel===label&&r.onPress);assert(action);action.onPress();assert.equal(calls.at(-1),expected);}
  assert.deepEqual(calls,['open','save','choose']);assert(!records.some(r=>String(r.children).includes('Alternativa 1')));
+});
+test('alternative save remains visibly labelled, locks pending/saved and never celebrates an error',()=>{
+ const {MatchAlternative}=load('components/MatchAlternative.tsx');
+ for(const [saveState,disabled,label] of [['pending',true,'Salvataggio…'],['saved',true,'Nel Vault'],['error',false,'Salva'],['idle',false,'Salva']]){
+  const markup=render(MatchAlternative,{saveState,item,reason:'Motivo verificato.',disabled:false,canChoose:true,onOpen:()=>{},onSave:()=>{},onChoose:()=>{},onReason:()=>{}});
+  const save=records.find(r=>r.accessibilityLabel==='Salva nel Vault: '+item.title&&r.onPress);assert.equal(save.disabled,disabled);assert(markup.includes('>'+label+'<'));if(saveState==='error')assert(!markup.includes('Nel Vault'));
+ }
 });
 test('only explicit successes are transient; uncertain outcomes and errors are never classified as toasts',()=>{
  const {isTransientFeedNotice,FeedConfirmation}=load('components/FeedConfirmation.tsx');assert(isTransientFeedNotice('Ricerca aggiornata'));assert(isTransientFeedNotice('Salvato nel Vault'));for(const success of ['Giudizio aggiornato.','Apprezzato · Giudizio confermato','Non apprezzato · Giudizio confermato'])assert(isTransientFeedNotice(success));

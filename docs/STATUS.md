@@ -1,4 +1,37 @@
-# GAAS — stato al 29 novembre 2026
+# GAAS — stato al 9 dicembre 2026
+
+## Rilascio beta per la revisione
+
+Il [rapporto Word del 9 dicembre](progress/GAAS-rilascio-beta-2026-12-09.docx)
+riassume la base di Guido, le modifiche a Scopri, Chat, Match e Vault, le prove
+eseguite e i punti di frizione aperti prima della distribuzione.
+
+## Ripresa dal ramo aggiornato di Guido
+
+Base5903c59, nuovo checkout gaas-updated-20261205, Word del1–4dicembre letto e
+confrontato col codice. V11 e analitica separata integrati localmente senza commit;
+backend applicativo identico al remoto.287 test frontend,79 backend simulati,
+TypeScript,web,iOS JavaScript e bytecode Hermes passati. Quattro campi DB verificati
+in sola lettura,/health/db ok=true. Nessuna ingestion o migrazione applicata.
+[Provenienza, documento, mappa e limiti](progress/GAAS-ripresa-guido-v11-2026-12-05.md).
+
+## Consolidamento dei rami GitHub
+
+Clone nuovo e branch locale dedicato: integrazione di1cea864 (Vault/Chat/generi)
+con6b8a87a (analitica separata). Nessuna importazione da gaas-recovered o V11.
+264 test frontend,8 servizio analitico,TypeScript e build web passati.
+50 regressioni backend pertinenti passate sul PostgreSQL isolato.
+Raccolta reale OFF; collaudo autenticato e iPhone restano aperti.
+[Provenienza, SHA, mappa e limiti](progress/GAAS-consolidamento-github-2026-12-01.md).
+
+## Raccolta dati beta separata — locale
+
+Adattatore facoltativo con consenso e buffer limitato; collector, SQLite analitico
+e pannello amministrativo separati. Raccolta reale OFF. 262 test frontend, 8 test
+servizio e TypeScript passati; integrazione HTTP e pannello verificati con dati
+sintetici. Account GAAS dedicato, iPhone fisico e predisposizione privacy/retention
+restano condizioni di attivazione per i tester.
+[Architettura, prove, misure e limiti](progress/GAAS-analitica-beta-2026-11-30.md).
 
 ## Pulsanti e navigazione a bolla
 

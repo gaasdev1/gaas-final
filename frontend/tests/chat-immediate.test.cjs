@@ -4,6 +4,16 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 function load(file,resolve){const name=path.resolve(__dirname,'..',file),m=new Module(name);m.paths=Module._nodeModulePaths(path.dirname(name));m.require=n=>resolve?.(n)??require(n);m._compile(ts.transpileModule(fs.readFileSync(name,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,name);return m.exports;}
 const previousFrame=global.requestAnimationFrame;global.requestAnimationFrame=()=>1;require('node:test').after(()=>{global.requestAnimationFrame=previousFrame;});
 const presentation=load('services/chat-presentation.ts'),responses=load('services/feed-response.ts');
+test('opening general Chat preserves the current search without attaching a card; new search remains explicit',()=>{
+ const feed=fs.readFileSync(path.resolve(__dirname,'../app/tabs/feed.tsx'),'utf8');
+ const initial=feed.match(/useState<\{mode:ChatFocus;reference\?:Content\}>\(\{mode:'([^']+)'\}/)[1];
+ assert.equal(initial,'auto');
+ assert.equal(presentation.readinessChatFocus(initial,'sotto 90 minuti',false),'auto');
+ assert.equal(presentation.selectedChatReference(initial,'VISIBLE_CARD'),undefined);
+ assert.equal(presentation.readinessChatFocus(initial,'Nuova ricerca: thriller',false),'independent');
+ assert(feed.includes("if(aiOpen)setChatFocus({mode:'auto'})"));
+ assert(feed.includes("onClearReference={()=>void changeChatFocus('auto')}"));
+});
 test('readiness answers keep current general search without attaching a card; explicit new search stays independent',()=>{
  assert.equal(presentation.readinessChatFocus('independent','120 minuti',true),'auto');
  assert.equal(presentation.selectedChatReference('auto','VISIBLE_CARD'),undefined);

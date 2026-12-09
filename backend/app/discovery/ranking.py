@@ -27,7 +27,7 @@ def hard_match(card: dict, intent: DiscoveryIntent, region: str, max_age_days: i
     released = card.get('release_date')
     if not released or date.fromisoformat(str(released)[:10]) > now.date():
         return False
-    if str(card['id']) in {str(value) for value in intent.excluded_content_ids}:
+    if str(card['id']) in {str(value) for value in [*intent.excluded_content_ids,*intent.rejected_proposal_ids]}:
         return False
     genres = set().union(*(genre_keys(g) for g in card.get('genres', []))) if card.get('genres') else set()
     desired=set().union(*(genre_keys(g) for g in intent.genres)) if intent.genres else set()

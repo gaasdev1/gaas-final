@@ -4,11 +4,11 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),Module=require('node:module');
 const ts=require('typescript'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 let fontScale=1;
-let queueState={records:[],error:null,reconciledCount:0,receiptChecks:{}};
+let queueState={account:'A',records:[],history:[],error:null,reconciledCount:0,receiptChecks:{}};
 const flatten=value=>Array.isArray(value)?Object.assign({},...value.filter(Boolean).map(flatten)):value??{};
-const primitive=kind=>({children,style,accessibilityLabel,numberOfLines,resizeMode,...rest})=>React.createElement('div',{
+const primitive=kind=>({children,style,accessibilityLabel,numberOfLines,resizeMode,testID,source,...rest})=>React.createElement('div',{
  'data-kind':kind,'data-style':JSON.stringify(flatten(typeof style==='function'?style({pressed:false}):style)),
- 'data-label':accessibilityLabel,'data-lines':numberOfLines,'data-fit':resizeMode,
+ 'data-label':accessibilityLabel,'data-lines':numberOfLines,'data-fit':resizeMode,'data-test':testID,'data-src':source?.uri,'data-href':rest.href,
 },children);
 const rn={PanResponder:{create:handlers=>({panHandlers:handlers})},Platform:{OS:'web',select:values=>values.web},StyleSheet:{create:x=>x,flatten:value=>Array.isArray(value)?Object.assign({},...value.filter(Boolean).map(rn.StyleSheet.flatten)):value??{}},Easing:{out:x=>x,cubic:x=>x},Animated:{Value:class {constructor(value){this.value=value;}interpolate(){return this.value;}},View:primitive('View')},
  useWindowDimensions:()=>({width:390,height:568,fontScale}),
@@ -20,6 +20,7 @@ function load(file){
  if(compiled.has(filename))return compiled.get(filename).exports;
  const m=new Module(filename);m.paths=Module._nodeModulePaths(path.dirname(filename));compiled.set(filename,m);
  m.require=name=>{
+  if(/^\.\/brand\/(PlayRelay|VaultSeal|MatchWordmark)$/.test(name))return require('./brand-motion-stub.cjs');
   if(name==='react-native')return rn;
   if(name==='@/components/AnimatedTypography')return {AnimatedText:primitive('AnimatedText')};
   if(name==='@react-navigation/native')return {useIsFocused:()=>true};
@@ -42,7 +43,7 @@ const {DiscoverCard}=load('components/DiscoverCard.tsx');
 const {Chip,EditorialHero}=load('components/MobileUI.tsx');
 const {DiscoveryChat}=load('components/DiscoveryChat.tsx');
 const {DecisionActions}=load('components/DecisionActions.tsx');
-const {DecisionQueueNotice}=load('components/DecisionQueueNotice.tsx');
+const {DecisionQueueActivity}=load('components/DecisionQueueNotice.tsx');
 const item={id:'fixture-only',title:'Un titolo molto lungo per una verifica locale',genres:['Drama'],image_url:'fixture:light',release_year:2020,content_type:'movie'};
 const html=(Component,props)=>renderToStaticMarkup(React.createElement(Component,props));
 const styles=markup=>[...markup.matchAll(/data-style="([^"]*)"/g)].map(m=>JSON.parse(m[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&')));
@@ -62,6 +63,11 @@ test('large text can expand the title and stays on an opaque readable surface',(
  }
  fontScale=1;
 });
+test('a compact poster keeps the title in view and details readable at default text size',()=>{
+ const values=styles(html(DiscoverCard,{item,availableHeight:314}));
+ assert(values.some(s=>s.backgroundColor==='transparent'&&s.position==='absolute'&&s.paddingHorizontal===16));
+ assert(values.some(s=>s.fontSize===24&&s.lineHeight===29));
+});
 test('informative preferences have no button state; editable preferences retain their handler',()=>{
  const readonly=Chip({label:'Dramma',tone:'positive'});assert.equal(readonly.type,rn.View);assert.equal(readonly.props.onPress,undefined);
  const onPress=()=>{};const editable=Chip({label:'Dramma',onPress,selected:true});assert.equal(editable.props.onPress,onPress);assert.equal(editable.props.accessibilityRole,'button');
@@ -76,17 +82,20 @@ test('chat keeps asymmetric bubbles, bounded composer, and a secondary open-ende
  const markup=html(DiscoveryChat,{open:true,onClose:()=>{},draft:'Bozza locale',onDraft:()=>{},onSend:()=>{},reference:item.title,referenceItem:item,discovery:{busy:false,config:{ai_ready:true},state:{conversation:[{role:'user',content:'Ciao'},{role:'assistant',content:'Ciao a te'}]}}});
  const values=styles(markup);assert(values.some(s=>s.maxWidth==='84%'&&s.paddingVertical===12&&s.alignSelf==='flex-end'));assert(values.some(s=>s.maxWidth==='84%'&&s.alignSelf==='flex-start'));assert(values.some(s=>s.minHeight===48&&s.maxHeight===112));assert(markup.includes('Su questo titolo'));
 });
-test('decision actions retain accessible identities without permanent text labels',()=>{
+test('icon-only decision actions keep their accessible names and touch targets',()=>{
  const noop=()=>{};const markup=html(DecisionActions,{disabled:false,onDiscard:noop,onInterest:noop,onSave:noop,onWatched:noop});
  assert(markup.includes('data-label="Mi interessa guardarlo"'));assert(markup.includes('data-label="Salva nel Vault"'));
- assert(!markup.includes('>Scarta<'));assert(!markup.includes('>Interesse<'));assert(!markup.includes('>Già visto<'));
- assert(styles(markup).filter(s=>s.width>=48&&s.height>=48).length>=4);
+ for(const caption of ['Scarta','Mi interessa','Salva','Già visto'])assert(!markup.includes('>'+caption+'<'));
+ assert.equal(styles(markup).filter(s=>s.minWidth>=44&&s.minHeight>=44).length,4);
+ const buttons=styles(markup).filter(s=>s.width>=44&&s.height>=44);
+ assert(buttons.length>=4);assert(buttons.every(s=>s.width<=50&&s.height<=50));
 });
-test('ordinary queue operations are silent; uncertain decisions expose only the attention entry',()=>{
- queueState={records:[{phase:'queued',request_id:'fixture-only'}],error:null,reconciledCount:0,receiptChecks:{}};
- assert.equal(html(DecisionQueueNotice,{onRestore:()=>{}}),'');
- queueState={...queueState,records:[{phase:'uncertain',request_id:'fixture-only'}]};const before=JSON.stringify(queueState);
- const markup=html(DecisionQueueNotice,{onRestore:()=>{}});assert(markup.includes('Apri sincronizzazione'));assert(!markup.includes('Verifica salvataggi'));assert.equal(JSON.stringify(queueState),before);
+test('choice activity separates uncertain and archived entries and scopes them to the account',()=>{
+ queueState={...queueState,records:[{phase:'uncertain',request_id:'unknown',title:'Fixture in corso'}],history:[{phase:'rejected',request_id:'old',title:'Fixture archivio'}]};
+ const before=JSON.stringify(queueState),markup=html(DecisionQueueActivity,{owner:'A'});
+ assert(markup.includes('In corso o da verificare'));assert(markup.includes('Scelte archiviate'));
+ assert(markup.includes('Controlla ricevuta'));assert(markup.includes('Esito originale non documentato'));
+ assert(!html(DecisionQueueActivity,{owner:'B'}).includes('Fixture archivio'));assert.equal(JSON.stringify(queueState),before);
 });
 
 
@@ -106,7 +115,7 @@ test('cinematic results preserve ranked order, all existing actions, and do not 
 });
 test('missing discovery artwork and absent metadata have truthful final fallbacks',()=>{
  const markup=html(DiscoverCard,{item:{...item,image_url:undefined,release_year:undefined,genres:[]}});
- assert(markup.includes('Poster non disponibile'));assert(markup.includes('Disponibilità da verificare'));assert(!markup.includes('undefined min'));
+ assert(markup.includes('Poster non disponibile'));assert(markup.includes('La piattaforma fa la misteriosa.'));assert(!markup.includes('undefined min'));
 });
 test('historical confirmed choice remains distinct from an available primary recommendation',()=>{
  const noop=()=>{},markup=html(MatchSelection,{reveal:false,chosenId:'chosen',items:[{item:{...item,id:'chosen'},reason:'Existing reason'}],busy:false,canChoose:false,onChoose:noop,onOpen:noop,onSave:noop,onReason:noop});
@@ -115,7 +124,7 @@ test('historical confirmed choice remains distinct from an available primary rec
 
 test('the four discovery controls dispatch four distinct existing actions',()=>{
  const called=[],props={disabled:false,onDiscard:()=>called.push('discard-search'),onInterest:()=>called.push('interest'),onSave:()=>called.push('vault-only'),onWatched:()=>called.push('consumption-editor')};
- const tree=DecisionActions(props),actions=tree.props.children.props.children;
+ const tree=DecisionActions(props),actions=tree.props.children[0].props.children;
  assert.equal(actions.length,4);for(const action of actions)action.props.onPress();
  assert.deepEqual(called,['discard-search','interest','vault-only','consumption-editor']);
 });
@@ -135,10 +144,24 @@ test('premium missing artwork keeps the actual winner title and no synthetic pos
 test('the original discovery detail keeps its modal and close action',()=>{
  const markup=html(DiscoverDetails,{item,onClose:()=>{}});
  assert(markup.includes('data-kind="Modal"'));assert(markup.includes('data-label="Chiudi dettagli"'));assert(markup.includes('Cerca un trailer su YouTube'));
+ assert(markup.includes('La piattaforma fa la misteriosa. Per ora non sappiamo dove guardarlo.'));
 });
 test('the embedded Vault detail reuses the body and actions without nesting another modal',()=>{
  const markup=html(DiscoverDetails,{item,presentation:'embedded',onClose:()=>{}});
  assert(!markup.includes('data-kind="Modal"'));assert(!markup.includes('data-label="Chiudi dettagli"'));assert(markup.includes('Dove guardarlo'));assert(markup.includes('Cerca un trailer su YouTube'));
+});
+test('availability displays the stored logo, separates store and subscription, and retains every recorded mode',()=>{
+ const offers=['rent','buy','rent'].map(mode=>({provider_id:'TEST_STORE',name:'Apple TV Store',mode,region:'IT',checked_at:'2026-12-06T00:00:00Z',logo_url:'https://example.com/store.png',url:'https://example.com/title/123',source:'fixture'}));
+ offers.push({...offers[0],provider_id:'TEST_SUBSCRIPTION',name:'Apple TV+',mode:'flatrate',logo_url:'https://example.com/subscription.png'});
+ const before=JSON.stringify(offers),markup=html(DiscoverDetails,{item:{...item,availability:offers},presentation:'embedded',onClose:()=>{}});
+ assert.equal((markup.match(/data-test="provider-offer"/g)||[]).length,2);
+ assert.equal((markup.match(/>Noleggio</g)||[]).length,1);
+ for(const text of ['Apple TV Store','Apple TV+','Noleggio','Acquisto','Abbonamento','https://example.com/store.png','https://example.com/subscription.png','data-test="youtube-trailer-icon"'])assert(markup.includes(text));
+ assert(!markup.includes('Dettagli disponibilità'));
+ assert.equal((markup.match(/data-href="https:\/\/tv.apple.com\/it"/g)||[]).length,2);
+ assert(markup.includes('data-href="https://www.youtube.com/results?search_query='));
+ assert(!markup.includes('example.com/title/123'));
+ assert(!markup.includes('€'));assert.equal(JSON.stringify(offers),before);assert.doesNotMatch(markup,/justwatch/i);
 });
 
 test('a missing-dimension question is visible in the existing chat without submitting or creating an answer',()=>{
@@ -148,8 +171,9 @@ test('a missing-dimension question is visible in the existing chat without submi
 });
 
 
-test('the missing-evidence question is visible beside the cards without submitting an answer',()=>{
+test('the chat question and separate Match action stay visible without submitting or opening anything',()=>{
  const {ChatInvitation}=load('components/DiscoverChrome.tsx');let opened=0;
- const markup=html(ChatInvitation,{question:'Quale genere ti va per questa ricerca?',onPress:()=>opened++});
- assert(markup.includes('Quale genere ti va per questa ricerca?'));assert(markup.includes('Parla con GAAS'));assert.equal(opened,0);
+ const markup=html(ChatInvitation,{question:'Quale genere ti va per questa ricerca?',onPress:()=>opened++,match:{onPress:()=>opened++,chosen:false,disabled:false}});
+ assert(markup.includes('Quale genere ti va per questa ricerca?'));assert(markup.includes('data-label="Che ci guardiamo? Apri la chat con GAAS"'));assert(markup.includes('>Che ci guardiamo?<'));assert(markup.includes('data-label="Apri il Match disponibile"'));assert(!markup.includes('>Match<'));
+ assert(styles(markup).some(s=>s.flex===1&&s.minHeight>=54));assert.equal(opened,0);
 });

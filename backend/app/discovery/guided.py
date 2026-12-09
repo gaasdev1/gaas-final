@@ -47,7 +47,8 @@ def is_refinement(old,new):
       and (not old.languages or bool(new.languages) and set(new.languages)<=set(old.languages))
       and (not old.platform_required or new.platform_required and set(new.platform_ids)<=set(old.platform_ids)))
 
-async def ranked_candidates(db,row):
+async def ranked_candidates(db,row,*,release_read=False):
+    if release_read and row.get('_pending_decision'):raise ValueError('Cannot release a decision transaction')
     from app.discovery import store
     from app.discovery.signals import effective_declared,DERIVED_SQL,GENRE_ALIASES
     from app.discovery.adaptive import rank,diverse_final,features
@@ -58,7 +59,9 @@ async def ranked_candidates(db,row):
     # Keep the evidence corpus separate from the runtime-filtered candidates.
     corpus=row.pop('_ranking_corpus',None)
     if corpus is None:corpus=await ranking_cards(db,intent=intent.model_copy(update={'max_minutes':None,'min_year':None,'max_year':None,'min_public_rating':None}) if indexed else intent)
-    cards=[c for c in corpus if c.get('image_url') and hard_match(c,intent,settings.discovery_region,settings.discovery_availability_max_days)]
+    from app.discovery.proposal_rejections import excluded_proposals
+    rejected_proposals=excluded_proposals(corpus,intent)
+    cards=[c for c in corpus if c['id'] not in rejected_proposals and c.get('image_url') and hard_match(c,intent,settings.discovery_region,settings.discovery_availability_max_days)]
     from app.discovery.consumption import consumed_sql
     pending=row.pop('_pending_decision',None);prefix=''
     decision_rows='SELECT content_id,decision_kind,confirmed_at FROM discovery_session_decisions WHERE user_id=:user AND session_id=:id'
@@ -107,22 +110,34 @@ async def ranked_candidates(db,row):
     # Reuse it when serializing this result, never across requests or users.
     row['_excluded_ids']=[UUID(key) for key in consumed|rejected]
     learned=signals['learned']
-    from app.discovery.timing import span
-    with span('features'):row['_features']={str(card['id']):features(card) for card in cards}
-    with span('ranking'):ranked=rank(cards,prefs,learned,intent,decisions,row['id'],feature_by_id=row['_features'])
-    if indexed:
-        from app.discovery.compatibility import CompatibilityIndex
-        with span('compatibility'):
-            ranked=CompatibilityIndex(corpus,prefs,intent,signals['compatibility_signals'],compatibility_decisions,consumed).order(ranked)
-        row['_ranked_affinity']={c['id']:c['affinity'] for c in ranked}
-    eligible=[c for c in ranked if c['id'] not in consumed|rejected]
-    if indexed:
-        seen=set();unique=[]
-        for candidate in eligible:
-            canonical=identity(candidate)
-            if canonical not in seen:unique.append(candidate);seen.add(canonical)
-        eligible=unique
-    return cards,(eligible if indexed else diverse_final(eligible)),decisions,intent
+    def calculate():
+        from app.discovery.timing import span
+        with span('features'):row['_features']={str(card['id']):features(card) for card in cards}
+        with span('ranking'):ranked=rank(cards,prefs,learned,intent,decisions,row['id'],feature_by_id=row['_features'])
+        if indexed:
+            from app.discovery.compatibility import CompatibilityIndex
+            # Evidence remains in corpus. These titles cannot be proposed, so do
+            # not compute a full compatibility/support payload only to discard it.
+            ranked=[c for c in ranked if c['id'] not in consumed|rejected]
+            with span('compatibility'):
+                ranked=CompatibilityIndex(corpus,prefs,intent,signals['compatibility_signals'],compatibility_decisions,consumed).order(ranked)
+            row['_ranked_affinity']={c['id']:c['affinity'] for c in ranked}
+        eligible=[c for c in ranked if c['id'] not in consumed|rejected]
+        if indexed:
+            seen=set();unique=[]
+            for candidate in eligible:
+                canonical=identity(candidate)
+                if canonical not in seen:unique.append(candidate);seen.add(canonical)
+            eligible=unique
+        return cards,(eligible if indexed else diverse_final(eligible)),decisions,intent
+    if release_read:
+        row['_catalog_entries']=await catalog_cards(db,row['final_ids'])
+        row['_effective_intent']=intent
+        await db.rollback()
+        from app.discovery.compute import run_snapshot
+        return await run_snapshot(calculate)
+    return calculate()
+
 
 def current_policy():
     from app.discovery.adaptive import Policy
@@ -130,7 +145,7 @@ def current_policy():
     return Policy(s.match_minimum_decisions,s.match_minimum_dimensions,s.match_stable_updates,s.match_coherence,s.match_minimum_interests,mode=s.match_readiness_policy,compatibility_version=s.match_compatibility_policy)
 
 
-async def public(db,row,*,snapshot=None):
+async def public(db,row,*,snapshot=None,release_read=False):
     from app.discovery.adaptive import readiness,canonical_dimensions,readiness_version,policy_signature
     from app.discovery import store
     row=dict(row);info=metadata(row);settings=get_settings();persisted=row['status'];status=persisted
@@ -142,7 +157,7 @@ async def public(db,row,*,snapshot=None):
         if '_validated_progress' in row:
             progress=row['_validated_progress']
         else:
-            all_cards,ranked,decisions,intent=await ranked_candidates(db,row)
+            all_cards,ranked,decisions,intent=await ranked_candidates(db,row,release_read=release_read)
             progress=readiness(decisions,all_cards,ranked,intent,info.get('readiness'),current_policy(),feature_by_id=row['_features'],advance_stability=False)
         validated_at=row['_validated_at'].isoformat()
         if persisted!='READY':progress={**progress,'ready':False}
@@ -153,7 +168,8 @@ async def public(db,row,*,snapshot=None):
     elif not chosen:
         progress={**progress,'policy_version':readiness_version(policy),'ready':False}
     count=row['_decision_count'] if '_decision_count' in row else await db.scalar(text('SELECT count(*) FROM discovery_session_decisions WHERE session_id=:id AND user_id=:user'),{'id':row['id'],'user':row['user_id']})
-    intent=store.effective_intent(DiscoveryIntent.model_validate(row['intent']),await store.preferences(db,row['user_id']))
+    intent=row.get('_effective_intent')
+    if intent is None:intent=store.effective_intent(DiscoveryIntent.model_validate(row['intent']),await store.preferences(db,row['user_id']))
     entries=(row['_catalog_entries'] if '_catalog_entries' in row else await catalog_cards(db,row['final_ids'])) if status in ('READY','CHOSEN') else []
     cards={c['id']:c for _,c in entries if (chosen and c['id']==str(row['chosen_content_id'])) or hard_match(c,intent,settings.discovery_region,settings.discovery_availability_max_days)}
     excluded=row.get('_excluded_ids',[])
@@ -200,6 +216,19 @@ async def current_public(db,user,revision):
         WHERE user_id=:user AND session_id=current.id AND decision_kind='not_now') _excluded_ids
       FROM current"""),{'user':user,'revision':revision})).mappings().first()
     return await public(db,dict(row)) if row else None
+
+
+async def current_reference(db,user,revision):
+    """Return an owned address and persisted status hint for an explicit read."""
+    row=(await db.execute(text('''SELECT s.id,s.category,s.feed_revision,s.status persisted_status,
+      CASE WHEN s.status='READY' THEN array_to_string(ARRAY(
+        SELECT id FROM unnest(s.final_ids) AS proposals(id) ORDER BY id
+      ), ',') END proposal_key,
+      (SELECT count(*) FROM discovery_session_decisions WHERE user_id=:user AND session_id=s.id) decision_count
+      FROM discovery_sessions s JOIN discovery_states d ON d.user_id=s.user_id AND d.feed_revision=s.feed_revision
+      WHERE s.user_id=:user AND s.feed_revision=:revision AND s.status IN ('ACTIVE','READY','CHOSEN')
+      ORDER BY s.created_at DESC LIMIT 1'''),{'user':user,'revision':revision})).mappings().first()
+    return {**dict(row),'id':str(row['id'])} if row else None
 
 
 async def start(db,user,revision,*,locked_state=None,commit=True):
@@ -259,9 +288,10 @@ def validate_catalog(row,entries):
     if not entries or not hard_match(entries[0][1],DiscoveryIntent.model_validate(row['intent']),s.discovery_region,s.discovery_availability_max_days):
         raise HTTPException(409,detail={'code':'session_constraints_changed'})
 
-async def validate_decision(db,user,session_id,content_id,*,catalog=True):
+async def validate_decision(db,user,session_id,content_id,*,catalog=True,locked_row=None):
     from app.discovery.timing import span
-    with span('session_lock'):row=await read(db,user,session_id,lock=True)
+    with span('session_lock'):row=locked_row if locked_row is not None else await read(db,user,session_id,lock=True)
+    if row['user_id']!=user or row['id']!=session_id:raise HTTPException(404,detail={'code':'session_not_found'})
     if row['status'] not in ('ACTIVE','READY','SUPERSEDED'):raise HTTPException(409,detail={'code':'session_closed'})
     if content_id not in row['candidate_ids']:raise HTTPException(422,detail={'code':'content_outside_session'})
     if catalog:validate_catalog(row,await catalog_cards(db,[content_id]))

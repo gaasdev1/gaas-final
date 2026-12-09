@@ -60,6 +60,14 @@ class CompatibilityIndex:
         self.weights = dict(weights or WEIGHTS)
         self.cards = {str(c['id']): c for c in cards}
         self.features = {key: thematic(c,intent) for key, c in self.cards.items()}
+        self._theme_inputs={key:(tuple(c.get('genres') or []),tuple(c.get('tags') or [])) for key,c in self.cards.items()}
+        self._identity_inputs={key:(c.get('title'),c.get('release_year'),c.get('content_type')) for key,c in self.cards.items()}
+        self._identities={key:identity(c) for key,c in self.cards.items()}
+        self._requested=keys(intent.genres)
+        from app.discovery.ranking import MOOD_GENRES
+        self._moods=keys([g for m in intent.moods for g in MOOD_GENRES[m]])
+        self._liked,self._avoided=keys(prefs.favorite_genres),keys(prefs.avoid_genres)
+
         consumed = set(map(str, consumed))
         current = {str(d['content_id']): d['decision_kind'] for d in decisions}
         inherited={str(d['content_id']) for d in decisions if d.get('inherited')}
@@ -105,9 +113,21 @@ class CompatibilityIndex:
         self._scores, self._supports = {}, {}
         self._memo_enabled = False
 
+    def _theme(self,card):
+        key=str(card['id'])
+        if self._theme_inputs.get(key)==(tuple(card.get('genres') or []),tuple(card.get('tags') or [])):
+            return self.features[key]
+        return thematic(card,self.intent)
+
+    def _identity(self,card):
+        key=str(card['id'])
+        if self._identity_inputs.get(key)==(card.get('title'),card.get('release_year'),card.get('content_type')):
+            return self._identities[key]
+        return identity(card)
+
     def _surface_key(self, card):
-        f = thematic(card, self.intent)
-        own = identity(card)
+        f = self._theme(card)
+        own = self._identity(card)
         return (f['genres'], f['keywords'], own if own in self.by_identity else None)
 
     def score(self, card):
@@ -118,17 +138,18 @@ class CompatibilityIndex:
                card.get('language'), card.get('release_year'), bool(card.get('availability')))
         if key not in self._scores:
             self._scores[key] = self._score(card)
-        return deepcopy(self._scores[key])
+        value=self._scores[key]
+        return {**value,'components':[dict(c) for c in value['components']],
+                'reasons':list(value['reasons']),'evidence_counts':dict(value['evidence_counts'])}
 
     def _score(self, card):
-        f = thematic(card,self.intent)
+        f = self._theme(card)
         values, known = dict.fromkeys(self.weights, 0.), set()
-        requested = keys(self.intent.genres)
+        requested = self._requested
         request = []
         if requested and f['genres']:
             request.append(len(requested & f['genres']) / sqrt(len(requested)*len(f['genres'])))
-        from app.discovery.ranking import MOOD_GENRES
-        moods = keys([g for m in self.intent.moods for g in MOOD_GENRES[m]])
+        moods = self._moods
         if moods and f['genres']:
             request.append(float(bool(moods & f['genres'])))
         # Callers pass hard-filtered candidates. Verified constraints have explicit
@@ -148,7 +169,7 @@ class CompatibilityIndex:
         if request:
             known.add('request'); values['request'] = sum(request) / len(request)
         if self.intent.personalization != 'explore' and f['genres']:
-            liked, avoided = keys(self.prefs.favorite_genres), keys(self.prefs.avoid_genres)
+            liked, avoided = self._liked, self._avoided
             if liked or avoided:
                 known.add('declared')
                 values['declared'] = (len(f['genres'] & liked) - len(f['genres'] & avoided)) / len(f['genres'])
@@ -156,12 +177,13 @@ class CompatibilityIndex:
         for axis, tokens in f.items():
             for token in tokens:
                 hits.update(self.inverted.get((axis, token), ()))
-        best = defaultdict(list)
-        own = identity(card)
+        best = defaultdict(list);evidence_counts=dict.fromkeys(self.counts,0)
+        own = self._identity(card)
         for n in hits:
             anchor = self.anchors[n]
             if anchor['identity'] == own:
                 continue
+            evidence_counts[anchor['channel']]+=1
             value = similarity(f, self.features[anchor['id']])
             bucket = best[(anchor['channel'], anchor['sign'])]
             bucket.append(value); bucket.sort(reverse=True)
@@ -188,7 +210,7 @@ class CompatibilityIndex:
         reasons = [c['reason'] for c in positives[:2]] + [c['reason'] + ': segnali contrari' for c in negatives[:1]]
         return {'version': VERSION, 'value': index, 'scale': 100, 'calibrated_probability': False,
                 'coverage': round(sum(self.weights[k] for k in known), 2),
-                'components': components, 'evidence_counts': {c:sum(1 for n in hits if self.anchors[n]['channel']==c and self.anchors[n]['identity']!=own) for c in self.counts},
+                'components': components, 'evidence_counts': evidence_counts,
                 'reasons': reasons or ['Dati insufficienti per riconoscere un’affinità personale']}
 
     def support(self, card):
@@ -197,10 +219,14 @@ class CompatibilityIndex:
         key = self._surface_key(card)
         if key not in self._supports:
             self._supports[key] = self._support(card)
-        return {**deepcopy(self._supports[key]), 'content_id': str(card['id'])}
+        value=self._supports[key]
+        copy_anchors=lambda entries:[{**a,'shared':{axis:list(values) for axis,values in a['shared'].items()}} for a in entries]
+        return {**value,'content_id':str(card['id']),
+                'positive_anchors':copy_anchors(value['positive_anchors']),
+                'contrary_anchors':copy_anchors(value['contrary_anchors'])}
 
     def _support(self, card):
-        f=thematic(card,self.intent);own=identity(card);hits=set()
+        f=self._theme(card);own=self._identity(card);hits=set()
         for axis,tokens in f.items():
             for token in tokens:hits.update(self.inverted.get((axis,token),()))
         positive=[];negative=[];weak=0;historical_positive=0;p=contrary=0

@@ -14,3 +14,7 @@ export function guidedView(session:GuidedSession|undefined,receipt:GuidedSession
 }
 
 export function resultAvailable(session:GuidedSession|undefined,revision:number|undefined){return !!session&&session.feed_revision===revision&&session.final_items.length>0&&(session.status==='CHOSEN'||(session.status==='READY'&&session.presentable===true&&session.readiness?.ready===true));}
+
+export function hasDeferredResult(session: GuidedSession | undefined) {
+ return session?.status === 'VALIDATING' && (session.persisted_status === 'READY' || session.persisted_status === 'CHOSEN');
+}

@@ -54,6 +54,35 @@ test('preparing the automatic result never writes a seen marker or blocks access
  assert.deepEqual(await presentation.prepareMatchPresentation({...storage,getItem:async()=>{throw Error('TEST ONLY');}},'TEST_ONLY',()=>true),{reveal:true});assert.equal(writes,0);
  assert.equal(await presentation.prepareMatchPresentation(storage,'TEST_ONLY',()=>false),undefined);assert.equal(writes,0);
 });
+test('opening Scopri offers restored READY and CHOSEN without automatically presenting either',()=>{
+ const ready={id:'S',category:'movie',status:'READY',presentable:true,feed_revision:8,readiness:{ready:true},final_items:[{id:'A'}]};
+ for(const result of [ready,{...ready,status:'CHOSEN',chosen_content_id:'A'}]){
+  assert(guided.resultAvailable(result,8));
+  assert.equal(presentation.canAnnounceMatch(result,8,undefined,undefined,1),false);
+  assert.equal(presentation.canAnnounceMatch(result,8,{interaction_saved:true,guided_session:result},undefined,1),false);
+ }
+});
+test('only a new selection confirmed for a swipe during this visit and search can auto-open',()=>{
+ const ready={id:'S',category:'movie',status:'READY',presentable:true,feed_revision:8,readiness:{ready:true},final_items:[{id:'A'},{id:'B'}]};
+ const receipt={interaction_saved:true,guided_session:ready},interaction={scope:1,previousTitles:'[]'};
+ const can=(session=ready,r=receipt,i=interaction,scope=1,revision=8)=>presentation.canAnnounceMatch(session,revision,r,i,scope);
+ assert(can());
+ assert.equal(can(ready,{...receipt,interaction_saved:false}),false);
+ assert.equal(can(ready,receipt,interaction,2),false);
+ assert.equal(can(ready,receipt,interaction,1,9),false);
+ assert.equal(can({...ready,id:'OTHER'}),false);
+ assert.equal(can({...ready,category:'tv'}),false);
+ assert.equal(can({...ready,final_items:[{id:'C'}]}),false);
+ assert.equal(can(ready,receipt,{scope:1,previousTitles:presentation.matchTitles({...ready,final_items:[...ready.final_items].reverse()})}),false);
+});
+test('a deferred READY reference prevents replay of the same selection and permits a new one',()=>{
+ const pending={id:'S',category:'movie',status:'VALIDATING',persisted_status:'READY',proposal_key:'A,B',feed_revision:8,final_items:[]};
+ const ready={...pending,status:'READY',presentable:true,readiness:{ready:true},final_items:[{id:'B'},{id:'A'}]};
+ const interaction={scope:1,previousTitles:presentation.matchBeforeSwipe(pending)};
+ assert(!presentation.canAnnounceMatch(ready,8,{interaction_saved:true,guided_session:ready},interaction,1));
+ const changed={...ready,final_items:[{id:'C'},{id:'A'}]};
+ assert(presentation.canAnnounceMatch(changed,8,{interaction_saved:true,guided_session:changed},interaction,1));
+});
 test('only a completed scene records shown; an existing completion opens the static result rather than blocking it',async()=>{
  const values=new Map(),storage={getItem:async key=>values.get(key)??null,setItem:async(key,value)=>values.set(key,value)};
  assert.deepEqual(await presentation.prepareMatchPresentation(storage,'TEST_ONLY',()=>true),{reveal:true});assert.equal(values.size,0);

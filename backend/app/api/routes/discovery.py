@@ -58,7 +58,7 @@ async def configuration(db,user_id,remaining=None):
 
 
 @router.get('/bootstrap')
-async def bootstrap(user_id:UUID=Depends(verified_user_id),db:AsyncSession=Depends(get_db)):
+async def bootstrap(user_id:UUID=Depends(verified_user_id),db:AsyncSession=Depends(get_db),include_session:bool=True):
     from app.discovery.feed_page import page as fast_page
     if not await store.schema_ready(db):
         return {'config':await configuration(db,user_id),'state':None,'page':None}
@@ -69,10 +69,11 @@ async def bootstrap(user_id:UUID=Depends(verified_user_id),db:AsyncSession=Depen
         await store.state(db,user_id)
         state,page,remaining=await fast_page(db,user_id,None,bootstrap=True,commit=False)
     config=await configuration(db,user_id,remaining)
-    from app.discovery.guided import current_public
-    session=await current_public(db,user_id,state['feed_revision']) if config['guided_ready'] else None
+    from app.discovery.guided import current_public,current_reference
+    session=await current_public(db,user_id,state['feed_revision']) if include_session and config['guided_ready'] else None
+    reference=await current_reference(db,user_id,state['feed_revision']) if not include_session and config['guided_ready'] else None
     await db.commit()
-    return {'config':config,'state':state,'page':page,'guided_session':session}
+    return {'config':config,'state':state,'page':page,'guided_session':session,'session_reference':reference}
 
 
 @router.get('/state')
@@ -106,7 +107,7 @@ async def intent(payload:IntentUpdate,user:Profile=Depends(current_user),db:Asyn
 async def reset(payload:IntentUpdate,user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db)):
     previous=await store.state(db,user.id)
     if payload.version!=previous['version']: raise HTTPException(409,detail={'code':'stale_discovery'})
-    updated=await store.update(db,user.id,previous,DiscoveryIntent(category=payload.intent.category,platform_ids=(await store.preferences(db,user.id)).platform_ids).model_dump(mode='json'),[*previous['conversation'],{'role':'assistant','content':'Nuova ricerca basata sui tuoi gusti. Le ricerche precedenti restano nella conversazione.'}],reset=True)
+    updated=await store.update(db,user.id,previous,DiscoveryIntent(category=payload.intent.category,platform_ids=(await store.preferences(db,user.id)).platform_ids).model_dump(mode='json'),[*previous['conversation'],{'role':'assistant','content':'Nuova ricerca basata sui tuoi gusti. Le ricerche precedenti restano nella conversazione.'}],reset=True,clear_match_rejections=True)
     await db.commit();return store.public_state(updated)
 
 
@@ -164,9 +165,13 @@ def explicit_filter_replacement(message,previous,vocab):
     """Bounded unambiguous grammar; unsupported phrasing still goes to the model."""
     import re
     match=re.fullmatch(r"(?:solo|soltanto)\s+(?:(film|serie(?: tv)?)\s+)?(animazione|animation)\s+(?:sotto|entro|meno di)\s+(\d+)\s*(?:minuti|min)\s*[,;]?\s*(?:unico filtro|e basta|nient'altro)[.!]?",message.strip(),re.I)
-    if not match:return None
-    minutes=int(match[3])
-    if not 5<=minutes<=360:return None
+    minutes=None
+    if match:
+        minutes=int(match[3])
+        if not 5<=minutes<=360:return None
+    else:
+        match=re.fullmatch(r"(?:solo|soltanto)\s+(?:(film|serie(?: tv)?)\s+)?(animazione|animation)\s*[,;]?\s*(?:togli|rimuovi|elimina)\s+(?:tutti\s+)?(?:gli\s+)?altri filtri[.!]?",message.strip(),re.I)
+        if not match:return None
     from app.discovery.genres import matching_name
     genre=matching_name(match[2],vocab['genres'])
     if not genre:return None
@@ -235,7 +240,9 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None,*,include_feed=Fa
     replacement=explicit_filter_replacement(payload.message,model_intent,vocab) or explicit_search(payload.message,model_intent,vocab)
     refinement=explicit_duration_refinement(payload.message,model_intent) if not independent and selected is None else None
     from app.discovery.catalog_filters import chat_filter_operation
-    filter_operation=chat_filter_operation(payload.message,previous['intent'],prefs)
+    # A range mentioned in a question about an attached title is not itself
+    # permission to change the search. Let the contextual interpreter decide.
+    filter_operation=chat_filter_operation(payload.message,previous['intent'],prefs) if selected is None else None
     focus_operation,focus_question=plan(payload,previous,selected,vocab)
     pending_proposal=any(m.get('preference_proposal') and not m.get('proposal_status') for m in previous['conversation'])
     import re

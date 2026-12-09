@@ -55,7 +55,7 @@ async def profile(user: Profile = Depends(current_user),db:AsyncSession=Depends(
         from sqlalchemy.exc import SQLAlchemyError
         try:
             from app.discovery.timing import span
-            with span('bootstrap'):result['discovery_bootstrap']=await bootstrap(user.id,db)
+            with span('bootstrap'):result['discovery_bootstrap']=await bootstrap(user.id,db,include_session=False)
         except (HTTPException,SQLAlchemyError,TimeoutError) as error:
             await db.rollback()
             __import__('logging').getLogger('uvicorn.error').warning('GAAS_BOOTSTRAP_UNAVAILABLE class=%s',type(error).__name__)

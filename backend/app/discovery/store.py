@@ -110,7 +110,11 @@ async def candidate_order(db,user_id,intent,seed,seen,skip_seen=False,include_cu
     learned={g.casefold():w for g,w in (await derived_weights(db,user_id)).items()}
     if intent.personalization=='explore':learned={}
     entries=[];seen_ids=set(map(str,seen))
-    for card in await ranking_cards(db,intent=intent):
+    corpus=await ranking_cards(db,intent=intent)
+    from app.discovery.proposal_rejections import excluded_proposals
+    rejected=excluded_proposals(corpus,intent)
+    for card in corpus:
+        if card['id'] in rejected:continue
         if skip_seen and card['id'] in seen_ids:continue
         if card['id'] in decided or not card.get('image_url') or not card.get('title'): continue
         if hard_match(card,intent,settings.discovery_region,settings.discovery_availability_max_days):
@@ -120,8 +124,10 @@ async def candidate_order(db,user_id,intent,seed,seen,skip_seen=False,include_cu
     with span('ranking'):return order_candidates(entries,intent,profile,seed,seen,learned)
 
 
-async def update(db,user_id,previous,intent,conversation,reset=False,recompute=True,skip_seen=False,include_current_search_decisions=False):
+async def update(db,user_id,previous,intent,conversation,reset=False,recompute=True,skip_seen=False,include_current_search_decisions=False,clear_match_rejections=False):
     parsed=DiscoveryIntent.model_validate(intent); await validate_terms(db,parsed,retained=DiscoveryIntent.model_validate(previous['intent']))
+    from app.discovery.proposal_rejections import preserve_rejections
+    parsed=await preserve_rejections(db,user_id,previous,parsed,refresh=reset and skip_seen and (await capabilities(db))['guided_ready'],clear=clear_match_rejections)
     parsed=catalog_preferences(parsed,await preferences(db,user_id))
     seed=uuid4() if reset else previous['seed']
     candidates=await candidate_order(db,user_id,parsed,seed,previous['seen_ids'],skip_seen,include_current_search_decisions) if recompute else list(map(str,previous['candidate_ids']))

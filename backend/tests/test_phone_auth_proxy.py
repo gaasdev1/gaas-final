@@ -24,6 +24,11 @@ class PhoneAuthProxyTests(unittest.TestCase):
         for path in ['/health/db', '/profile', '/discovery/bootstrap', '/swipes']:
             self.assertTrue(allowed_api_path('/api'+path, path))
 
+    def test_phone_can_remove_vault_entries_without_enabling_other_delete_routes(self):
+        for path in ['/favorites/id','/favorites/id/watched','/favorites/matches/session']:
+            self.assertTrue(allowed_api_path('/api'+path,path,'DELETE'))
+        self.assertFalse(allowed_api_path('/api/profile','/profile','DELETE'))
+
 
 if __name__ == '__main__':
     unittest.main()

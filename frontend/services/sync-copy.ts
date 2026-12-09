@@ -1,7 +1,8 @@
-export function syncSummary(phases:{uncertain:number;rejected:number}){
- return phases.uncertain?'Ci sono esiti da verificare: alcune scelte potrebbero essere già salvate. I rifiuti confermati sono indicati separatamente.':phases.rejected?'Il server ha rifiutato le scelte indicate. Puoi rivedere le relative card; non sono in attesa di conferma.':'Le scelte restano conservate sul dispositivo finché il server non le conferma.';
-}
-export function decisionCopy(record:{phase:string;message?:string}){
+export function decisionCopy(record:{phase:string;message?:string;http_status?:number;backend_code?:string}){
  if(record.phase!=='rejected')return record.message??'In attesa di invio.';
- return record.message&&!/potrebbe|conferma non|invio interrotto|verifica prima/i.test(record.message)?record.message:'Rifiuto confermato dal server. Rivedi la card per continuare.';
+ if(record.http_status===401||record.http_status===403)return 'L’accesso va verificato. Accedi e rivedi la card.';
+ if(record.http_status===429)return 'Troppe richieste. Aspetta un momento e rivedi la card.';
+ if(record.backend_code==='catalog_changed'||record.backend_code==='decision_changed')return 'La card è cambiata. Rileggila prima di scegliere.';
+ if(record.backend_code==='session_closed'||record.backend_code==='stale_feed')return 'Questa ricerca si è chiusa. Puoi proseguire dalla ricerca corrente.';
+ return record.http_status?'Il server ha rifiutato la scelta.':'Esito originale non documentato.';
 }

@@ -16,7 +16,7 @@ CATALOG_SELECT="""SELECT c.*,"""+RUNTIME_PROJECTION+""",
       COALESCE((SELECT jsonb_agg(g.name ORDER BY g.name) FROM content_genres cg JOIN genres g ON g.id=cg.genre_id WHERE cg.content_id=c.id),'[]'::jsonb) genre_names,
       COALESCE((SELECT jsonb_agg(t.name ORDER BY t.name) FROM content_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.content_id=c.id),'[]'::jsonb) tag_names,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('provider_id',p.id::text,'name',p.name,'catalog_id',p.tmdb_id,'region',cp.region_code,'mode',cp.availability_type,
-        'url',cp.url,'checked_at',cp.checked_at,'source',cp.data_source)) FROM content_providers cp JOIN providers p ON p.id=cp.provider_id WHERE cp.content_id=c.id),'[]'::jsonb) saved_offers
+        'url',cp.url,'checked_at',cp.checked_at,'source',cp.data_source,'logo_url',p.logo_url)) FROM content_providers cp JOIN providers p ON p.id=cp.provider_id WHERE cp.content_id=c.id),'[]'::jsonb) saved_offers
       FROM content c LEFT JOIN movie_details m ON m.content_id=c.id LEFT JOIN series_details s ON s.content_id=c.id
 """
 
@@ -151,13 +151,13 @@ async def vocabulary(db):
     genre_rows=(await db.execute(text("SELECT g.name,array_agg(DISTINCT c.type) types FROM genres g JOIN content_genres cg ON cg.genre_id=g.id JOIN content c ON c.id=cg.content_id WHERE c.type IN ('movie','tv','series') GROUP BY g.name ORDER BY g.name"))).mappings().all()
     genres=[row['name'] for row in genre_rows]
     settings=get_settings()
-    platforms = (await db.execute(text('''SELECT p.id,p.name,p.tmdb_id,
+    platforms = (await db.execute(text('''SELECT p.id,p.name,p.tmdb_id,p.logo_url,
       count(cp.content_id) verified_offer_count,
       array_remove(array_agg(DISTINCT cp.availability_type),NULL) verified_modes
       FROM providers p LEFT JOIN content_providers cp ON cp.provider_id=p.id
         AND cp.region_code=:region AND cp.data_source='tmdb/justwatch'
         AND cp.checked_at<=now() AND cp.checked_at>=now()-:age*interval '1 day'
-      GROUP BY p.id,p.name,p.tmdb_id ORDER BY p.name'''),
+      GROUP BY p.id,p.name,p.tmdb_id,p.logo_url ORDER BY p.name'''),
       {'region':settings.discovery_region,'age':settings.discovery_availability_max_days})).mappings().all()
     from app.config.platforms import platform_metadata
     from app.discovery.genres import genre_options

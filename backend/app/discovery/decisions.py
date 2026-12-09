@@ -17,8 +17,29 @@ async def save_decision(db,user_id,content_id,kind,request_id=None,expected_vers
     from app.discovery.quota import used as super_used
     receipts=await guided.ready(db) if request_id or session_id else False
     if session_id and (not receipts or not request_id):raise HTTPException(503,detail={'code':'guided_migration_required'})
+    locked_row=None
     if receipts and request_id:
-        receipt=(await db.execute(text('SELECT * FROM decision_receipts WHERE user_id=:user AND request_id=:request'),{'user':user_id,'request':request_id})).mappings().first()
+        if session_id:
+            # This statement MUST follow the account lock: a lock acquired in
+            # the same CTE would retain a pre-wait snapshot and miss a receipt.
+            owned=(await db.execute(text('''WITH receipt AS MATERIALIZED (
+              SELECT * FROM decision_receipts WHERE user_id=:user AND request_id=:request)
+              SELECT s.*,d.feed_revision _current_revision,
+                r.content_id _receipt_content,r.decision_kind _receipt_kind,
+                r.session_id _receipt_session,r.response _receipt_response
+              FROM (VALUES(1)) base(n) LEFT JOIN receipt r ON true
+              LEFT JOIN LATERAL (SELECT s.* FROM discovery_sessions s
+                WHERE s.user_id=:user AND s.id=:session AND r.request_id IS NULL FOR UPDATE) s ON true
+              LEFT JOIN discovery_states d ON d.user_id=s.user_id'''),
+              {'user':user_id,'request':request_id,'session':session_id})).mappings().one()
+            receipt=({'content_id':owned['_receipt_content'],'decision_kind':owned['_receipt_kind'],
+                      'session_id':owned['_receipt_session'],'response':owned['_receipt_response']}
+                     if owned['_receipt_response'] is not None else None)
+            if receipt is None:
+                if owned['id'] is None:raise HTTPException(404,detail={'code':'session_not_found'})
+                locked_row=dict(owned)
+        else:
+            receipt=(await db.execute(text('SELECT * FROM decision_receipts WHERE user_id=:user AND request_id=:request'),{'user':user_id,'request':request_id})).mappings().first()
         if receipt:
             if receipt['content_id']!=content_id or receipt['decision_kind']!=kind or receipt['session_id']!=session_id:
                 raise HTTPException(409,detail={'code':'request_id_reused'})
@@ -27,7 +48,7 @@ async def save_decision(db,user_id,content_id,kind,request_id=None,expected_vers
             result['remaining_super_likes']=max(0,2-quota)
             if session_id:result['guided_session']=await guided.public(db,await guided.read(db,user_id,session_id))
             await db.commit();return result
-    guided_row=await guided.validate_decision(db,user_id,session_id,content_id,catalog=False) if session_id else None
+    guided_row=await guided.validate_decision(db,user_id,session_id,content_id,catalog=False,locked_row=locked_row) if session_id else None
     from app.discovery.consumption import consumed_sql
     from app.discovery.quota import used_sql
     # Account lock already serializes owned changes. Read the content lock and

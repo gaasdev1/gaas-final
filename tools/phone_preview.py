@@ -17,8 +17,9 @@ API_ROOTS={'profile','discovery','swipes','sessions','favorites','interaction','
 AUTH_PATHS={'/auth/login','/auth/register','/auth/token','/auth/refresh','/auth/logout',
             '/auth/user','/auth/recover','/auth/password'}
 
-def allowed_api_path(request_path,path):
+def allowed_api_path(request_path,path,method='GET'):
  return (request_path.startswith('/api/') and not any(ord(c)<32 for c in path)
+         and (method!='DELETE' or path.startswith('/favorites/'))
          and (path.lstrip('/').split('/')[0] in API_ROOTS or path in AUTH_PATHS))
 
 def main():
@@ -45,10 +46,11 @@ def main():
     return super().do_GET()
    def do_POST(self):return self.forward_api()
    def do_PUT(self):return self.forward_api()
+   def do_DELETE(self):return self.forward_api()
    def do_OPTIONS(self):return self.forward_api()
    def forward_api(self):
     url=urlsplit(self.path);path=posixpath.normpath(unquote(url.path.removeprefix('/api')))
-    if not allowed_api_path(url.path,path):return self.send_error(404)
+    if not allowed_api_path(url.path,path,self.command):return self.send_error(404)
     if url.query:path+='?'+url.query
     try:length=int(self.headers.get('Content-Length','0'))
     except ValueError:return self.send_error(400)

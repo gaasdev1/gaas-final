@@ -9,7 +9,8 @@ import Svg,{Rect} from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import {Film} from 'lucide-react-native';
 import {visual as v} from '@/config/visual';
-import {premiumMatchFrame,alignmentCandidateFrame,alignmentLanding,type MotionRect} from '@/services/cinematic-motion';
+import {premiumMatchFrame,alignmentCandidateFrame,alignmentLanding,cinematic,type MotionRect} from '@/services/cinematic-motion';
+import {MatchWordmark} from './brand/MatchWordmark';
 import type {Content} from '@/types/content';
 import type {MatchCinema} from './MatchCinema';
 
@@ -58,6 +59,7 @@ export function PerfectAlignmentScene({item,candidates=[],cinema,posterAvailable
   <View pointerEvents="none" style={[StyleSheet.absoluteFill,{alignItems:'center',justifyContent:'center',overflow:'hidden'}]}>{posterAvailable&&item.image_url&&<Animated.View style={[{width:posterWidth+128,height:posterHeight+120,overflow:'hidden',borderRadius:999},ambient]}><Image source={{uri:matchPosterSource(item.image_url)}} blurRadius={28} resizeMode="cover" style={styles.fill}/><LinearGradient colors={[v.colors.background,'transparent',v.colors.background]} locations={[0,.5,1]} style={StyleSheet.absoluteFill}/><LinearGradient colors={[v.colors.background,'transparent',v.colors.background]} locations={[0,.5,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/></Animated.View>}<LinearGradient colors={['rgba(8,9,11,.18)','rgba(8,9,11,0)','rgba(8,9,11,.65)']} locations={[0,.5,1]} style={StyleSheet.absoluteFill}/></View>
   <SafeAreaView style={styles.fill}><View onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width>0&&height>0)setBounds(old=>old.width===width&&old.height===height?old:{width,height});}} style={styles.shell}>
    <ScrollView style={{flex:1,width:'100%'}} contentContainerStyle={styles.composition}>
+    <View pointerEvents="none" style={{minHeight:36,alignItems:'center',justifyContent:'center'}}><MatchWordmark confirmed={cinema.playing&&!cinema.preparing} clock={cinema.elapsed} clockScale={cinematic.revealDuration/cinematic.reveal} width={110}/></View>
     <View accessibilityElementsHidden={cinema.stage<1} importantForAccessibility={cinema.stage<1?'no-hide-descendants':'auto'} aria-hidden={cinema.stage<1} style={{height:32*fontScale,overflow:'hidden',alignItems:'center',justifyContent:'center'}}><Animated.View testID="match-announcement-mask" style={heading}><Text accessibilityRole="header" style={styles.announcement}>IT'S A MATCH<Text style={{color:v.colors.accent}}> ·</Text></Text></Animated.View></View>
     <View ref={stage} collapsable={false} style={{height:posterHeight+42,width:'100%',alignItems:'center',justifyContent:'center'}}>
      {others.map((other,index)=><Candidate key={other.id} item={other} side={index===0?-1:1} width={posterWidth} height={posterHeight} cinema={cinema} available={candidateIds?.has(other.id)??false}/>)}

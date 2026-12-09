@@ -34,6 +34,8 @@ class DiscoveryIntent(CatalogFilters):
     languages: list[str] = Field(default_factory=list, max_length=10)
     popularity: Literal['any', 'less_known', 'popular'] = 'any'
     excluded_content_ids: list[UUID] = Field(default_factory=list, max_length=200)
+    # Server-managed, temporary search exclusions. Never durable taste signals.
+    rejected_proposal_ids: list[UUID] = Field(default_factory=list, max_length=200)
 
     @model_validator(mode='after')
     def valid_ranges(self):

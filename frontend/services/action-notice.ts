@@ -5,5 +5,6 @@ const confirmed = new Set([
  'Segnato come già visto. Nessun giudizio e nessun salvataggio automatico.',
  'Giudizio confermato; il titolo risulta già visto.',
  'Apprezzato · Giudizio confermato', 'Non apprezzato · Giudizio confermato',
+ 'Titolo rimosso dai salvati.', 'Titolo tolto da Guardati.', 'Titolo e giudizio rimossi.', 'Match tolto dalla raccolta.',
 ]);
 export const isConfirmedActionNotice=(message:string)=>confirmed.has(message);

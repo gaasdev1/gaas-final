@@ -1,4 +1,4 @@
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, text
@@ -6,13 +6,14 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_user
-from app.config.beta import ACTIVE_STORAGE_TYPES
+from app.config.beta import ACTIVE_STORAGE_TYPES, canonical_category
 from app.db import get_db
 from app.models.entities import Content, Profile, Watchlist
-from app.schemas import ContentOut
 
 from pydantic import BaseModel,ConfigDict
 from app.discovery.catalog import catalog_cards
+from app.discovery import guided
+from app.discovery.candidate_support import identity
 
 router = APIRouter(prefix="/favorites", tags=["favorites"])
 
@@ -56,6 +57,78 @@ async def favorites(user: Profile = Depends(current_user), db: AsyncSession = De
       ORDER BY owned.last_updated DESC,owned.content_id LIMIT 1000"""),{'user':user.id})).mappings().all()
     cards={c['id']:c for _,c in await catalog_cards(db,[r['content_id'] for r in rows],include_inactive=True)}
     return [{**cards[str(r['content_id'])],**dict(r),'content_id':str(r['content_id'])} for r in rows if str(r['content_id']) in cards]
+
+
+def historical_match(row):
+    if row['status']=='CHOSEN':
+        return row['chosen_content_id']
+    readiness=guided.metadata(row).get('readiness')
+    if row['status']=='READY' or (row['status']=='SUPERSEDED' and isinstance(readiness,dict) and readiness.get('ready') is True):
+        return next(iter(row['final_ids']), None)
+    return None
+
+
+async def visible_match_rows(db, user_id):
+    rows=(await db.execute(text("""SELECT s.id,s.status,s.chosen_content_id,s.final_ids,s.result_kind,s.updated_at,
+      c.id content_id,c.title,c.type,EXTRACT(YEAR FROM c.release_date)::int release_year
+      FROM discovery_sessions s
+      JOIN content c ON c.id=CASE WHEN s.status='CHOSEN' THEN s.chosen_content_id ELSE s.final_ids[1] END
+      WHERE s.user_id=:user AND s.status IN ('CHOSEN','READY','SUPERSEDED')
+        AND NOT EXISTS(SELECT 1 FROM decision_receipts d WHERE d.user_id=s.user_id
+          AND d.session_id=s.id AND d.decision_kind='vault_hidden_match')
+      ORDER BY s.updated_at DESC,s.id"""),{'user':user_id})).mappings().all()
+    return [row for row in rows if historical_match(row)]
+
+
+def match_history_identity(row):
+    # Unknown years cannot safely identify two distinct catalog records.
+    if row['release_year'] is None:
+        return (row['content_id'],)
+    return identity({'id':row['content_id'],'title':row['title'],'release_year':row['release_year'],
+                     'content_type':canonical_category(row['type'])})
+
+
+@router.get('/matches')
+async def match_history(user: Profile = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    if not await guided.ready(db):
+        return []
+    grouped={}
+    for row in await visible_match_rows(db,user.id):
+        key=match_history_identity(row)
+        previous=grouped.get(key)
+        if previous is None or (row['status']=='CHOSEN' and previous['status']!='CHOSEN'):
+            grouped[key]=row
+    history=list(grouped.values())[:1000]
+    cards={c['id']:c for _,c in await catalog_cards(db,[row['content_id'] for row in history],include_inactive=True)}
+    return [{**cards[str(row['content_id'])],'match_session_id':str(row['id']),
+             'match_chosen':row['status']=='CHOSEN','match_date':row['updated_at'].isoformat()}
+            for row in history if str(row['content_id']) in cards]
+
+
+@router.delete('/matches/{session_id}')
+async def hide_match(session_id: UUID, user: Profile = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    await guided.require_ready(db)
+    await db.execute(text('SELECT id FROM profiles WHERE id=:user FOR UPDATE'),{'user':user.id})
+    row=await guided.read(db,user.id,session_id,lock=True)
+    if not historical_match(row):
+        raise HTTPException(404,detail={'code':'match_not_found'})
+    history=await visible_match_rows(db,user.id)
+    selected=next((entry for entry in history if entry['id']==session_id),None)
+    if selected:
+        key=match_history_identity(selected)
+        group=[entry for entry in history if match_history_identity(entry)==key]
+        await db.execute(text("""INSERT INTO decision_receipts(user_id,request_id,content_id,decision_kind,session_id,response)
+          SELECT :user,gen_random_uuid(),entry.content_id,'vault_hidden_match',entry.session_id,'{"vault_hidden": true}'::jsonb
+          FROM unnest(CAST(:contents AS uuid[]),CAST(:sessions AS uuid[])) AS entry(content_id,session_id)"""),
+          {'user':user.id,'contents':[entry['content_id'] for entry in group],'sessions':[entry['id'] for entry in group]})
+    await db.commit()
+    return {'ok':True}
+
+
+@router.delete('/{content_id}/watched')
+async def remove_watched(content_id: UUID, user: Profile = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    from app.discovery.consumption import remove_from_watched
+    return await remove_from_watched(db,user.id,content_id)
 
 class Watched(BaseModel):
     model_config=ConfigDict(extra='forbid')

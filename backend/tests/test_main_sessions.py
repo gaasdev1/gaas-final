@@ -13,8 +13,8 @@ class MainSessionTests(base.CandidateSessionTests):
 
     async def test_one_supported_proposal_revalidates_choice_and_preserves_history(self):
         original=guided.ranked_candidates
-        async def ranked(db,row):
-            cards,ordered,ds,intent=await original(db,row)
+        async def ranked(db,row,*,release_read=False):
+            cards,ordered,ds,intent=await original(db,row,release_read=release_read)
             # Controlled ranking input only inside this isolated gate test.
             weak={str(x) for x in self.cards[15:17]}
             first=ordered[0];others=[c for c in ordered if c['id'] in weak and c['id']!=first['id']]

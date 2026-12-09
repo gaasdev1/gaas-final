@@ -3,6 +3,11 @@ const fs=require('node:fs'),path=require('node:path'),Module=require('node:modul
 const file=path.resolve(__dirname,'../services/feed-response.ts'),loaded=new Module(file);loaded.filename=file;loaded.paths=Module._nodeModulePaths(path.dirname(file));
 loaded._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,file);
 const {acceptFeedResponse,mergePage}=loaded.exports;
+test('temporary Match refusals are hard criteria and ignore array order',()=>{
+ const {sameHardCriteria}=loaded.exports;
+ assert.equal(sameHardCriteria({category:'movie'},{category:'movie',rejected_proposal_ids:['A']}),false);
+ assert.equal(sameHardCriteria({rejected_proposal_ids:['A','B']},{rejected_proposal_ids:['B','A']}),true);
+});
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return{promise,resolve,reject}};
 test('late pages from an old intent cannot contaminate the new Feed',async()=>{
  let state={active:true,scope:1},items=[];const delayed=deferred();

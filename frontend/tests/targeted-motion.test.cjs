@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),ts=require('typescript');
-function load(file,resolve){const name=path.resolve(__dirname,'..',file),m=new Module(name);m.paths=Module._nodeModulePaths(path.dirname(name));const normal=m.require.bind(m);m.require=n=>n==='@/services/discovery-layout'?load('services/discovery-layout.ts'):n==='@/services/poster-source'?require('./poster-support.cjs'):n==='@/services/for-you-reasons'?require('./poster-support.cjs'):n==='@/components/Typography'?{Text:'text',TextInput:'input'}:n==='@/components/AnimatedTypography'?{AnimatedText:'text'}:resolve?.(n)??normal(n);m._compile(ts.transpileModule(fs.readFileSync(name,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,name);return m.exports;}
+function load(file,resolve){const name=path.resolve(__dirname,'..',file),m=new Module(name);m.paths=Module._nodeModulePaths(path.dirname(name));const normal=m.require.bind(m);m.require=n=>/^\.\/brand\/(PlayRelay|VaultSeal|MatchWordmark)$/.test(n)?require('./brand-motion-stub.cjs'):n==='@/services/discovery-layout'?load('services/discovery-layout.ts'):n==='@/services/poster-source'?require('./poster-support.cjs'):n==='@/services/for-you-reasons'?require('./poster-support.cjs'):n==='@/components/Typography'?{Text:'text',TextInput:'input'}:n==='@/components/AnimatedTypography'?{AnimatedText:'text'}:resolve?.(n)??normal(n);m._compile(ts.transpileModule(fs.readFileSync(name,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,name);return m.exports;}
 const geometry=load('services/cinematic-motion.ts');
 test('optional departure measurement never blocks opening, ignores stale scopes and tolerates missing geometry',async()=>{
  let resolve,applied=0,current=true;const pending=new Promise(r=>{resolve=r;});
@@ -55,13 +55,16 @@ test('For you animates only a newly visible ID, not offscreen, recycled or uncha
 test('For you consumes a reduced-motion entrance without replaying it later',()=>{
  const h=hookHarness('components/ForYouPage.tsx'),props={item:{id:'TEST_QUIET',title:'Test',content_type:'tv'},index:0,total:1,height:600,busy:false,saved:false,onOpen:()=>{},onReason:()=>{},onSave:()=>{},active:true,presented:new Set()};h.settings.reduced=true;h.render(m=>m.ForYouPage(props));h.settings.reduced=false;h.render(m=>m.ForYouPage(props));assert(!h.animations.includes(460));h.unmount();
 });
-test('large text releases the fixed Per te page height and line clamps',()=>{
- const h=hookHarness('components/ForYouPage.tsx');h.settings.fontScale=2;
- const tree=h.render(m=>m.ForYouPage({item:{id:'TEST_LARGE',title:'Un titolo lungo di prova',content_type:'tv',episode_runtime_minutes:22},index:0,total:1,height:600,busy:false,saved:false,onOpen:()=>{},onReason:()=>{},onSave:()=>{},active:true}));
- assert.equal(tree.props.style.height,undefined);assert.equal(tree.props.style.minHeight,600);
- const walk=node=>!node||typeof node!=='object'?[]:[node,...[].concat(node.props?.children??[]).flatMap(walk)];const nodes=walk(tree);
- const title=nodes.find(n=>n.type==='text'&&n.props.children==='Un titolo lungo di prova');assert(title);assert.equal(title.props.numberOfLines,undefined);
- assert(nodes.some(n=>n.type==='text'&&String(n.props.children).includes('22 min/ep.')));h.unmount();
+test('Per te keeps the full title and can grow on short screens and with large text',()=>{
+ const titleText='Un titolo molto lungo di prova che deve rimanere interamente leggibile';
+ const walk=node=>!node||typeof node!=='object'?[]:[node,...[].concat(node.props?.children??[]).flatMap(walk)];
+ for(const fontScale of [1,2]){
+  const h=hookHarness('components/ForYouPage.tsx');h.settings.fontScale=fontScale;
+  const tree=h.render(m=>m.ForYouPage({item:{id:'TEST_LARGE',title:titleText,content_type:'tv',episode_runtime_minutes:22},index:0,total:1,height:300,busy:false,saved:false,onOpen:()=>{},onReason:()=>{},onSave:()=>{},active:true}));
+  assert.equal(tree.props.style.height,undefined);assert.equal(tree.props.style.minHeight,300);
+  const nodes=walk(tree),title=nodes.find(n=>n.type==='text'&&n.props.children===titleText);assert(title);assert.equal(title.props.numberOfLines,undefined);
+  assert(nodes.some(n=>n.type==='text'&&String(n.props.children).includes('22 min/ep.')));h.unmount();
+ }
 });
 test('completion uses flowing capsules for large text or long declared labels',()=>{
  const h=hookHarness('components/OnboardingMotion.tsx');h.settings.fontScale=2;

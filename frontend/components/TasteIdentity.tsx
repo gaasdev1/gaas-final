@@ -17,7 +17,7 @@ const genreStyle=(id:string)=>{
  if(/adventure/.test(id))return {Icon:Compass,color:'#80C8BE'};
  if(/mystery|crime/.test(id))return {Icon:Search,color:'#8FB9ED'};
  if(/music/.test(id))return {Icon:Music,color:'#E6A0AE'};
- if(/family/.test(id))return {Icon:Users,color:'#80C8BE'};
+ if(/family|famiglia/.test(id))return {Icon:Users,color:'#80C8BE'};
  if(/history/.test(id))return {Icon:History,color:'#E8BD7C'};
  if(/anim|fantasy/.test(id))return {Icon:Sparkles,color:'#80C8BE'};
  return {Icon:Clapperboard,color:'#8FB9ED'};
@@ -26,7 +26,7 @@ export function TasteIdentity({data,owner}:{data:ProfileSummary;owner?:string}){
  const {fontScale}=useWindowDimensions(),[all,setAll]=useState(false),[detail,setDetail]=useState<{label:string;explanation:string}>();
  const tastes=useMemo(()=>tasteBubbles(data),[data]);
  useEffect(()=>{setDetail(undefined);setAll(false);},[owner]);
- return <><Section title="Il tuo universo" action={tastes.length>6?<QuietAction compact label={all?'Mostra meno':`Altri gusti (${tastes.length-6})`} onPress={()=>setAll(x=>!x)}/>:undefined}>
- {!tastes.length?<Text style={s.muted}>Scegli i tuoi gusti o valuta i titoli guardati.</Text>:<View testID="taste-icon-grid" style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{(all?tastes:tastes.slice(0,6)).map(item=>{const {Icon,color}=genreStyle(item.id);return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label+'. Scopri il criterio'} onPress={()=>setDetail(item)} style={{flexBasis:fontScale>1.3?'100%':'46%',flexGrow:1,minHeight:64,padding:12,borderRadius:14,borderWidth:1,borderColor:v.colors.border,backgroundColor:v.colors.surface,flexDirection:'row',alignItems:'center',gap:10}}><Icon size={24} strokeWidth={1.8} color={color}/><Text style={[s.label,{flex:1,fontSize:15,lineHeight:22}]}>{item.label}</Text></Pressable>;})}</View>}
+ return <><Section title="I tuoi gusti. Senza processo." action={tastes.length>6?<QuietAction compact label={all?'Mostra meno':`Altri gusti (${tastes.length-6})`} onPress={()=>setAll(x=>!x)}/>:undefined}>
+ {!tastes.length?<Text style={s.muted}>Scegli i tuoi gusti o valuta i titoli guardati.</Text>:<View testID="taste-icon-grid" style={{flexDirection:'row',flexWrap:'wrap',columnGap:16,rowGap:4}}>{(all?tastes:tastes.slice(0,6)).map(item=>{const {Icon,color}=genreStyle(item.id);return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label+'. Scopri il criterio'} onPress={()=>setDetail(item)} style={{flexBasis:fontScale>1.3?'100%':'45%',flexGrow:1,minHeight:56,paddingVertical:8,flexDirection:'row',alignItems:'center',gap:10}}><View style={{width:36,height:36,borderRadius:12,backgroundColor:color+'14',alignItems:'center',justifyContent:'center'}}><Icon size={22} strokeWidth={1.8} color={color}/></View><Text style={[s.label,{flex:1,fontSize:16,lineHeight:23}]}>{item.label}</Text></Pressable>;})}</View>}
  </Section>{detail&&<Sheet title={detail.label} onClose={()=>setDetail(undefined)}><Text style={s.body}>{detail.explanation}</Text></Sheet>}</>;
 }

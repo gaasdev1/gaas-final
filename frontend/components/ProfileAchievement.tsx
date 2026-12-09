@@ -32,7 +32,7 @@ export function ProfileAchievement({id,title,earned,fresh,delay=0,onPress}:{id:s
   particles.value=withDelay(delay+220,withTiming(1,{duration:650,easing:Easing.out(Easing.quad)}));
   return stop;
  },[fresh,reduced,earned]);
- const iconStyle=useAnimatedStyle(()=>({backgroundColor:interpolateColor(color.value,[0,1],[v.colors.surface,'#27351E']),transform:[{scale:scale.value}]}));
+ const iconStyle=useAnimatedStyle(()=>({backgroundColor:interpolateColor(color.value,[0,1],[v.colors.surface,v.colors.raised]),transform:[{scale:scale.value}]}));
  const ringStyle=useAnimatedStyle(()=>({opacity:wave.value>=1?0:(1-wave.value)*.65,transform:[{scale:.7+wave.value*.9}]}));
  const activeStyle=useAnimatedStyle(()=>({opacity:color.value}));
  const textStyle=useAnimatedStyle(()=>({opacity:copy.value,transform:[{translateY:8*(1-copy.value)}]}));

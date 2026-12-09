@@ -234,7 +234,7 @@ def compatibility_readiness(decisions,ranked,intent,previous,policy,*,advance_st
     elif not selected:missing.append('insufficient_candidate_support')
     if selected and stable<policy.stable_updates and not historical:missing.append('unstable_result')
     question=axis=None;message=None
-    if not ranked:message='Nessun titolo rispetta tutti i criteri. Rivedi un vincolo nella Chat.'
+    if not ranked:message=('Non ci sono altre proposte valide con questi criteri. Cambia un criterio nella Chat o avvia una nuova ricerca.' if intent.rejected_proposal_ids else 'Nessun titolo rispetta tutti i criteri. Rivedi un vincolo nella Chat.')
     elif not selected:
         from app.discovery.candidate_support import discriminating_question
         cache={str(c['id']):features(c) for c in ranked}

@@ -60,11 +60,12 @@ class CoreExperienceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await favorites(Profile(id=self.other),self.db),[])
         async with self.sessions() as db:self.assertEqual(len(await favorites(Profile(id=self.user),db)),1)
 
-    async def test_vault_excludes_legacy_future_category_without_deleting_it(self):
+    async def test_vault_preserves_legacy_saves_in_inactive_categories(self):
         await self.db.execute(text("UPDATE content SET type='book' WHERE id=:c"),{'c':self.cards[0]})
         await self.db.execute(text('INSERT INTO watchlist(id,user_id,content_id,watched) VALUES(:id,:user,:c,false)'),{'id':uuid4(),'user':self.user,'c':self.cards[0]})
         await self.db.commit()
-        self.assertEqual(await favorites(Profile(id=self.user),self.db),[])
+        listed=await favorites(Profile(id=self.user),self.db)
+        self.assertEqual([(item['id'],item['content_type'],item['saved']) for item in listed],[(str(self.cards[0]),'book',True)])
         self.assertEqual(await self.db.scalar(text('SELECT count(*) FROM watchlist')),1)
 
     async def test_neutral_consumption_has_a_receipt_but_neither_bookmark_nor_rating(self):
