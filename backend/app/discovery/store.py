@@ -102,15 +102,19 @@ async def decision_status(db,user_id,include_current_search=True):
 async def candidate_order(db,user_id,intent,seed,seen,skip_seen=False,include_current_search_decisions=False):
     settings=get_settings(); prefs=await preferences(db,user_id)
     from app.discovery.signals import declared_weights
-    weights=declared_weights(prefs,(await vocabulary(db))['genres'])
-    profile=SimpleNamespace(genre_weights=weights if intent.personalization=='usual' else {},preferred_types=prefs.categories if intent.personalization=='usual' else [])
+    personalized=intent.personalization=='usual'
+    weights=declared_weights(prefs,(await vocabulary(db))['genres']) if personalized else {}
+    profile=SimpleNamespace(genre_weights=weights,preferred_types=prefs.categories if personalized else [])
     intent=effective_intent(intent,prefs)
     decided={key for key,value in (await decision_status(db,user_id,include_current_search=include_current_search_decisions)).items() if value['excluded']}
     from app.discovery.signals import derived_weights
-    learned={g.casefold():w for g,w in (await derived_weights(db,user_id)).items()}
-    if intent.personalization=='explore':learned={}
+    learned={g.casefold():w for g,w in (await derived_weights(db,user_id)).items()} if personalized else {}
     entries=[];seen_ids=set(map(str,seen))
-    for card in await ranking_cards(db,intent=intent):
+    corpus=await ranking_cards(db,intent=intent)
+    from app.discovery.proposal_rejections import excluded_proposals
+    rejected=excluded_proposals(corpus,intent)
+    for card in corpus:
+        if card['id'] in rejected:continue
         if skip_seen and card['id'] in seen_ids:continue
         if card['id'] in decided or not card.get('image_url') or not card.get('title'): continue
         if hard_match(card,intent,settings.discovery_region,settings.discovery_availability_max_days):
@@ -120,9 +124,25 @@ async def candidate_order(db,user_id,intent,seed,seen,skip_seen=False,include_cu
     with span('ranking'):return order_candidates(entries,intent,profile,seed,seen,learned)
 
 
-async def update(db,user_id,previous,intent,conversation,reset=False,recompute=True,skip_seen=False,include_current_search_decisions=False):
+def prioritizes_current_search(state):
+    revision=state['feed_revision']
+    return any(entry.get('current_search_priority_revision')==revision for entry in state['conversation'])
+
+
+async def update(db,user_id,previous,intent,conversation,reset=False,recompute=True,skip_seen=False,include_current_search_decisions=False,clear_match_rejections=False,*,prioritize_current_search=False):
     parsed=DiscoveryIntent.model_validate(intent); await validate_terms(db,parsed,retained=DiscoveryIntent.model_validate(previous['intent']))
+    from app.discovery.proposal_rejections import preserve_rejections
+    parsed=await preserve_rejections(db,user_id,previous,parsed,refresh=reset and skip_seen and (await capabilities(db))['guided_ready'],clear=clear_match_rejections)
     parsed=catalog_preferences(parsed,await preferences(db,user_id))
+    if recompute and conversation:
+        old=previous['intent']
+        from app.discovery.genres import genre_id
+        same_direction=(parsed.category==old['category']
+                        and {genre_id(g) for g in parsed.genres}=={genre_id(g) for g in old.get('genres',[])})
+        if prioritize_current_search or (same_direction and (not reset or skip_seen) and prioritizes_current_search(previous)):
+            # Keep the new setting outside the strict intent contract so an older
+            # backend can still read the state and the session.
+            conversation=[*conversation[:-1],{**conversation[-1],'current_search_priority_revision':previous['feed_revision']+1}]
     seed=uuid4() if reset else previous['seed']
     candidates=await candidate_order(db,user_id,parsed,seed,previous['seen_ids'],skip_seen,include_current_search_decisions) if recompute else list(map(str,previous['candidate_ids']))
     persist_started=perf_counter()

@@ -44,16 +44,20 @@ async def for_you(db,user,category=None,now=None):
     from app.discovery.consumption import consumed_sql
     guided_ready=(await store.capabilities(db))['guided_ready'];excluded=consumed_sql(guided_ready)
     if guided_ready:excluded+=" UNION SELECT d.content_id FROM discovery_session_decisions d JOIN discovery_sessions s ON s.id=d.session_id AND s.user_id=d.user_id JOIN discovery_states current_search ON current_search.user_id=s.user_id AND current_search.feed_revision=s.feed_revision WHERE d.user_id=:user AND d.decision_kind='not_now' AND s.status IN ('ACTIVE','READY')"
-    consumed=set(map(str,(await db.scalars(text(excluded),{'user':user})).all()))
-    # Independent interest axis: current owned search, never a watched-like or a stored preference.
-    interests=[]
-    if guided_ready:
-        interests=[dict(r) for r in (await db.execute(text("""SELECT d.content_id,d.decision_kind FROM discovery_session_decisions d
+    # Same owned operation snapshot: exclusions, current interests and learned
+    # weights need one round trip, not three serial SELECTs.
+    from app.discovery.signals import DERIVED_SQL,GENRE_ALIASES
+    interest_sql="""SELECT d.content_id,d.decision_kind FROM discovery_session_decisions d
           JOIN discovery_sessions s ON s.id=d.session_id AND s.user_id=d.user_id
           JOIN discovery_states ds ON ds.user_id=s.user_id AND ds.feed_revision=s.feed_revision
           WHERE d.user_id=:user AND s.category=:category AND s.status IN ('ACTIVE','READY','CHOSEN')
-          AND d.decision_kind IN ('interested','superlike') ORDER BY d.content_id"""),{'user':user,'category':intent.category})).mappings() if str(r['content_id']) not in consumed]
-    ranked=[c for c in rank(cards,prefs,await derived_weights(db,user),intent,interests,str(user)) if c['id'] not in consumed]
+          AND d.decision_kind IN ('interested','superlike') ORDER BY d.content_id"""
+    interests_sql="(SELECT COALESCE(jsonb_agg(to_jsonb(i) ORDER BY i.content_id),'[]'::jsonb) FROM ("+interest_sql+") i)" if guided_ready else "'[]'::jsonb"
+    snapshot=(await db.execute(text('SELECT ARRAY('+excluded+') consumed,'+interests_sql+" interests,(SELECT COALESCE(jsonb_object_agg(name,weight),'{}'::jsonb) FROM ("+DERIVED_SQL+') l) learned'),
+      {'user':user,'category':intent.category,'genre_aliases':GENRE_ALIASES})).mappings().one()
+    consumed=set(map(str,snapshot['consumed']))
+    interests=[r for r in snapshot['interests'] if str(r['content_id']) not in consumed]
+    ranked=[c for c in rank(cards,prefs,snapshot['learned'],intent,interests,str(user)) if c['id'] not in consumed]
     instant=now or datetime.now(timezone.utc);window=int(instant.timestamp())//WINDOW_SECONDS
     selection=mix_selection(ranked,window)
     # Hydrate only the final cards; the same formula, order and six-hour window.

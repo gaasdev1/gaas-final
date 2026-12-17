@@ -47,6 +47,24 @@ class ChatLatencyTests(ChatOperationsTests):
    result=await chat(self.payload(),self.actor,self.db,include_feed=True)
   self.assertFalse(result['feed_updated']);self.assertNotIn('page',result);self.assertNotIn('guided_session',result)
 
+ async def test_conflicting_year_is_clarified_and_open_period_updates_feed_with_receipt(self):
+  previous=await store.update(self.db,self.owner,self.state,{**self.state['intent'],'min_year':1980,'max_year':1999},[])
+  await self.db.commit()
+  first=ChatRequest(request_id=uuid4(),version=previous['version'],message='Film dal 2005')
+  with patch('app.api.routes.discovery.converse',AsyncMock(side_effect=AssertionError('The year requests should use local rules'))):
+   clarification=await chat(first,self.actor,self.db,include_feed=True)
+   self.assertEqual(clarification['operation'],'clarify')
+   self.assertEqual(clarification['state']['intent'],previous['intent'])
+   self.assertEqual(clarification['state']['feed_revision'],previous['feed_revision'])
+   second=ChatRequest(request_id=uuid4(),version=clarification['state']['version'],message='dal 2005 in poi')
+   applied=await chat(second,self.actor,self.db,include_feed=True)
+  self.assertTrue(applied['feed_updated'])
+  self.assertEqual((applied['state']['intent']['min_year'],applied['state']['intent']['max_year']),(2005,None))
+  self.assertEqual(applied['state']['intent']['genres'],previous['intent']['genres'])
+  self.assertEqual(applied['page']['revision'],applied['state']['feed_revision'])
+  self.assertEqual((await ops.read(self.db,self.owner,first.request_id))['status'],'COMPLETED')
+  self.assertEqual((await ops.read(self.db,self.owner,second.request_id))['response']['state'],applied['state'])
+
  async def test_bundle_failure_rolls_back_intent_session_delivery_and_completes_failed_receipt(self):
   payload=ChatRequest(request_id=uuid4(),version=self.state['version'],message='Massimo 100 minuti',focus='auto')
   with patch('app.discovery.feed_page.page',AsyncMock(side_effect=RuntimeError('TEST ONLY serialization failure'))):

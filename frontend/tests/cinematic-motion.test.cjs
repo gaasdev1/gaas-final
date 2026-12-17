@@ -6,17 +6,40 @@ test('reduced motion keeps directional status without spatial motion',()=>{const
 test('collection trajectory starts and ends at measured centers, not screen constants',()=>{for(const to of [{x:30,y:700,width:22,height:22},{x:900,y:450,width:44,height:30}]){const from={x:20,y:90,width:260,height:390},start=geometry.collectionPoint(0,from,to),end=geometry.collectionPoint(1,from,to);assert.equal(start.x,150);assert.equal(start.y,285);assert.equal(end.x,to.x+to.width/2);assert.equal(end.y,to.y+to.height/2);assert.equal(end.opacity,0);assert(Math.abs(end.scale-.16)<.001);assert(geometry.collectionPoint(.4,from,to).rotation>0);}});
 test('a collection celebration requires explicit confirmation and known absence before saving',()=>{const can=geometry.mayCelebrateSave;assert(can([{id:'other'}],'target',true));for(const before of [undefined,null,{},[{id:'target'}],[{}],Array.from({length:1000},(_,i)=>({id:String(i)}))])assert.equal(can(before,'target',true),false);for(const confirm of [undefined,false,{},'true'])assert.equal(can([],'target',confirm),false);});
 test('match stages overlap and resolve within the composition, reduced motion is final immediately',()=>{const mid=geometry.matchFrame(600);assert(mid.morph>0&&mid.morph<1);assert(mid.poster>0);assert.equal(mid.heading,0);const end=geometry.matchFrame(1750);assert(Object.values(end).every(v=>v===1));assert(Object.values(geometry.matchFrame(0,true)).every(v=>v===1));});
-function hookHarness(){let cells=[],effects=[],cursor=0,pending=[],clock=0,timers=new Map(),serial=0,animations=0;const settings={reduced:false,ready:true,focused:true};
- const react={useRef:value=>{const i=cursor++;return cells[i]??(cells[i]={current:value});},useState:value=>{const i=cursor++;if(!(i in cells))cells[i]=value;return [cells[i],value=>{cells[i]=typeof value==='function'?value(cells[i]):value;}];},useEffect:(effect,deps)=>{const i=cursor++;if(!effects[i]||deps.some((d,j)=>d!==effects[i].deps[j]))pending.push(()=>{effects[i]?.cleanup?.();effects[i]={deps,cleanup:effect()};});}};
- const animated={__esModule:true,default:{View:'div'},useSharedValue:value=>react.useRef({value}).current,useAnimatedStyle:fn=>fn(),withTiming:(value,config,done)=>{if(!done)animations++;if(done)setTimeout(()=>done(true),config.duration);return value;},runOnJS:fn=>fn,cancelAnimation:()=>{},Easing:{linear:x=>x}};
- const timerSet=global.setTimeout,timerClear=global.clearTimeout;
+function hookHarness(){
+ let cells=[],effects=[],cursor=0,pending=[],animations=0,active=false,onFrame,reaction;
+ const settings={reduced:false,ready:true,focused:true};
+ const changed=(previous,next)=>!previous||previous.length!==next.length||next.some((value,i)=>value!==previous[i]);
+ const react={
+  useRef:value=>{const i=cursor++;return cells[i]??(cells[i]={current:value});},
+  useState:value=>{const i=cursor++;if(!(i in cells))cells[i]=value;return [cells[i],value=>{cells[i]=typeof value==='function'?value(cells[i]):value;}];},
+  useCallback:(callback,deps)=>{const i=cursor++;if(changed(cells[i]?.deps,deps))cells[i]={callback,deps};return cells[i].callback;},
+  useEffect:(effect,deps)=>{const i=cursor++;if(changed(effects[i]?.deps,deps))pending.push(()=>{effects[i]?.cleanup?.();effects[i]={deps,cleanup:effect()};});},
+ };
+ function tick(delta){
+  const before=reaction?.prepare();
+  if(active)onFrame({timeSincePreviousFrame:delta});
+  const after=reaction?.prepare();
+  if(after!==before)reaction?.publish(after,before);
+ }
+ const playback={setActive(value){if(value&&!active){animations++;active=true;tick(null);}else active=value;}};
+ const animated={
+  __esModule:true,default:{View:'div'},useSharedValue:value=>react.useRef({value}).current,useAnimatedStyle:fn=>fn(),
+  useFrameCallback:callback=>{onFrame=callback;return playback;},
+  useAnimatedReaction:(prepare,publish)=>{reaction={prepare,publish};},
+  runOnJS:fn=>fn,
+ };
  const module=compile('components/MatchCinema.tsx',n=>n==='react'?react:n==='react-native'?{}:n==='react-native-reanimated'?animated:n==='expo-linear-gradient'?{}:n==='@react-navigation/native'?{useIsFocused:()=>settings.focused}:n==='lucide-react-native'?{}:n==='./Motion'?{useReducedMotion:()=>settings.reduced,useMotionPreferenceReady:()=>settings.ready}:n==='@/services/cinematic-motion'?geometry:n==='@/config/visual'?{visual:{colors:{}}}:undefined);
- const withTimers=fn=>{global.setTimeout=(cb,delay)=>{const id=++serial;timers.set(id,{cb,at:clock+delay});return id;};global.clearTimeout=id=>timers.delete(id);try{return fn();}finally{global.setTimeout=timerSet;global.clearTimeout=timerClear;}};
- const render=(enabled=true,prepared=true)=>withTimers(()=>{cursor=0;const result=module.useMatchCinema(enabled,prepared);const todo=pending;pending=[];todo.forEach(fn=>fn());return result;});
- return {settings,render,animations:()=>animations,advance:ms=>{const target=clock+ms;withTimers(()=>{while(true){const next=[...timers].filter(([,t])=>t.at<=target).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;clock=next[1].at;timers.delete(next[0]);next[1].cb();}clock=target;});},unmount:()=>effects.forEach(e=>e?.cleanup?.())};
+ const render=(enabled=true,prepared=true)=>{
+  cursor=0;const result=module.useMatchCinema(enabled,prepared);const todo=pending;pending=[];todo.forEach(fn=>fn());return result;
+ };
+ return {settings,render,animations:()=>animations,
+  advance:ms=>{for(let elapsed=0;active&&elapsed<ms;){const delta=Math.min(16,ms-elapsed);tick(delta);elapsed+=delta;}},
+  unmount:()=>effects.forEach(e=>e?.cleanup?.()),
+ };
 }
 test('opening a new result starts one reveal, rerender and return do not replay it',()=>{const h=hookHarness();h.render();assert.equal(h.render().playing,true);assert.equal(h.animations(),1);h.advance(geometry.cinematic.revealDuration+geometry.cinematic.revealHold+geometry.cinematic.revealExit+50);assert.equal(h.render().playing,false);assert.equal(h.render().stage,6);h.settings.focused=false;h.render();h.settings.focused=true;h.render();assert.equal(h.animations(),1);h.unmount();});
-test('skip settles once and later timers never hide the result again',()=>{const h=hookHarness();h.render();h.render().settle();assert.equal(h.render().stage,5);h.advance(800);assert.equal(h.render().stage,5);h.advance(1000);assert.equal(h.render().playing,false);h.unmount();});
+test('skip settles once and later frames never hide the result again',()=>{const h=hookHarness();h.render();h.render().settle();assert.equal(h.render().stage,5);h.advance(800);assert.equal(h.render().stage,5);h.advance(1000);assert.equal(h.render().playing,false);h.unmount();});
 test('a suppressed reveal is consumed rather than replayed when motion is enabled',()=>{const h=hookHarness();h.settings.reduced=true;h.render();assert.equal(h.render().stage,5);h.settings.reduced=false;h.render();assert.equal(h.animations(),0);h.unmount();});
 test('historical result never animates and navigation away cancels stage callbacks',()=>{const historical=hookHarness();historical.render(false);assert.equal(historical.render(false).playing,false);assert.equal(historical.animations(),0);historical.unmount();const h=hookHarness();h.render();h.settings.focused=false;h.render();h.advance(2000);assert.equal(h.render().stage,5);h.unmount();});
 test('completion is reported after the actual end or skip, never by opening or abandoning the screen',()=>{

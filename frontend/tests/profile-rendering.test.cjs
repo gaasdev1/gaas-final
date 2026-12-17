@@ -6,6 +6,7 @@ const rn={useWindowDimensions:()=>({width:390,height:844,fontScale}),Platform:{O
 const memo=new Map();
 function load(file){const filename=path.resolve(__dirname,'..',file);if(memo.has(filename))return memo.get(filename).exports;const m=new Module(filename);m.filename=filename;m.paths=Module._nodeModulePaths(path.dirname(filename));memo.set(filename,m);m.require=name=>{
  if(name==='react-native')return rn;
+ if(name==='react-native-svg')return {__esModule:true,default:primitive('Svg'),...Object.fromEntries(['Defs','LinearGradient','Path','Circle','Stop'].map(k=>[k,primitive(k)]))};
   if(name==='@/components/AnimatedTypography')return {AnimatedText:primitive('AnimatedText')};
  if(name==='react-native-reanimated'){const api={View:primitive('AnimatedView'),Text:primitive('AnimatedText'),ScrollView:primitive('AnimatedScrollView')};return {__esModule:true,default:api,useSharedValue:value=>({value}),useAnimatedStyle:fn=>fn(),useAnimatedScrollHandler:()=>()=>{},interpolateColor:(value,_,colors)=>colors[value?1:0]};}
  if(name==='react-native-safe-area-context')return {SafeAreaView:primitive('SafeArea'),useSafeAreaInsets:()=>({top:0,left:0,right:0,bottom:0})};

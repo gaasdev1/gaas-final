@@ -2,7 +2,7 @@ from uuid import UUID
 from fastapi import APIRouter,Depends,HTTPException,Query
 from pydantic import BaseModel,ConfigDict,Field
 from sqlalchemy import text
-from app.api.deps import current_user
+from app.api.deps import current_user,verified_user_id
 from app.db import get_db
 from app.config.beta import require_beta_category,canonical_category
 from app.models.entities import Profile
@@ -33,8 +33,9 @@ async def active_session(category:str=Query(min_length=2),user:Profile=Depends(c
     return await guided.public(db,dict(row))
 
 @router.get('/{session_id}')
-async def get_session(session_id:UUID,user:Profile=Depends(current_user),db=Depends(get_db)):
-    await guided.require_ready(db);return await guided.public(db,await guided.read(db,user.id,session_id,snapshot=True))
+async def get_session(session_id:UUID,user_id:UUID=Depends(verified_user_id),db=Depends(get_db)):
+    await db.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY'))
+    await guided.require_ready(db);return await guided.public(db,await guided.read(db,user_id,session_id,snapshot=True),release_read=True)
 
 @router.post('/{session_id}/finish')
 async def finish(session_id:UUID,user:Profile=Depends(current_user),db=Depends(get_db)):

@@ -1,26 +1,53 @@
 import {Text} from '@/components/Typography';
-import {syncSummary,decisionCopy} from '@/services/sync-copy';
-import {useState,type ReactNode} from 'react';
-import {View,Pressable} from 'react-native';
-import {CircleAlert} from 'lucide-react-native';
+import {decisionCopy} from '@/services/sync-copy';
+import {useRef,useState} from 'react';
+import {View} from 'react-native';
 import {visual as v} from '@/config/visual';
 import {decisionQueue,useDecisionQueue} from '@/services/decision-sync';
-import {Button,QuietAction,Sheet,uiStyles as s} from '@/components/MobileUI';
-import type {GuidedSession} from '@/services/guided';
-export function DecisionQueueNotice({onRestore,compact=false,session,revision,onReadSession,status}:{onRestore:(id:string)=>void;compact?:boolean;session?:GuidedSession;revision?:number;onReadSession?:()=>Promise<unknown>;status?:ReactNode}){
- const state=useDecisionQueue(),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[diagnostics,setDiagnostics]=useState(false);
- const phases={queued:0,sending:0,uncertain:0,rejected:0};state.records.forEach(r=>phases[r.phase]++);
- if(!state.records.length&&!state.error&&!open&&!state.reconciledCount&&!status)return null;
- const problem=!!state.error||phases.uncertain>0||phases.rejected>0||state.records.length>=24;
- if(!problem&&!status&&!open)return null;
- async function verify(){if(busy)return;setBusy(true);try{await decisionQueue.reconcile();await onReadSession?.();}finally{setBusy(false);}}
- return <View style={{paddingHorizontal:16,gap:4}}><View style={[s.row,{justifyContent:'flex-end',flexWrap:'wrap'}]}>{status}{problem&&<Pressable accessibilityRole="button" accessibilityLabel="Salvataggi da verificare. Apri sincronizzazione" accessibilityHint="Mostra gli esiti incerti e le operazioni disponibili" onPress={()=>setOpen(true)} style={{minWidth:48,minHeight:48,alignItems:'center',justifyContent:'center'}}><CircleAlert size={22} color={v.colors.discard}/></Pressable>}</View>
- {open&&<Sheet title="Sincronizzazione" onClose={()=>setOpen(false)}><Text style={s.body}>{syncSummary(phases)}</Text><Text style={s.muted}>In attesa: {phases.queued} · In invio: {phases.sending} · Esito incerto: {phases.uncertain} · Rifiutate: {phases.rejected}</Text><Text style={s.muted}>Riconciliate con ricevuta in questa apertura: {state.reconciledCount}</Text>
- {state.error&&<Text accessibilityRole="alert" style={s.muted}>{state.error}</Text>}
- <Button label={busy?'Verifico…':'Verifica salvataggi'} disabled={busy} onPress={()=>void verify()}/>
- {diagnostics&&session&&<Text selectable style={s.muted}>Sessione {session.id} · {session.status} · revisione {session.feed_revision}/{revision} · {session.decision_count} decisioni confermate · {session.final_items.length} proposte disponibili · verifica criteri {session.readiness?.ready?'pronta':'non pronta'}</Text>}
- <QuietAction compact label={diagnostics?"Nascondi informazioni tecniche":"Informazioni tecniche"} onPress={()=>setDiagnostics(x=>!x)}/>
- {state.records.map(record=>{const check=state.receiptChecks[record.request_id];return <View key={record.request_id} style={{gap:8,paddingVertical:8,borderTopWidth:1,borderTopColor:'#303843'}}><Text style={s.body}>{record.title}</Text>{session&&record.session_id!==session.id&&<Text style={s.muted}>Questa scelta non appartiene alla ricerca attuale. Non è stata reinviata.</Text>}<Text style={s.muted}>{decisionCopy(record)}</Text>{diagnostics&&<Text selectable style={s.muted}>Richiesta {record.request_id} · {record.phase}{'\n'}Sessione richiesta: {record.session_id}{'\n'}Creata: {record.created_at??'data non registrata dalla versione precedente'}{'\n'}Ultima lettura: {check?`${check.status===200?'HTTP 200':check.status} · ${check.checked_at}`:'non disponibile in questa apertura'}</Text>}{check?.status===404&&record.phase!=='rejected'&&<Text style={s.muted}>La ricevuta non è ancora disponibile. Questo non dimostra che la scelta non sia stata salvata.</Text>}{(check?.status===401||check?.status===403)&&<Text style={s.muted}>Accesso non confermato dal server. Ripristina l’accesso prima di riprovare.</Text>}{record.phase==='uncertain'&&<><Text style={s.muted}>Se riprovi, viene riutilizzata la richiesta originale. Non viene creata una nuova decisione.</Text><Button label="Riprova il salvataggio" disabled={busy} onPress={()=>void decisionQueue.retry(record.request_id).catch(()=>{})}/></>}{record.phase==='rejected'&&<Button label="Rivedi questa card" disabled={busy} onPress={()=>void decisionQueue.restoreRejected(record.request_id).then(id=>{if(id)onRestore(id);})}/>}</View>;})}
- </Sheet>}
+import {Button,QuietAction,uiStyles as s} from '@/components/MobileUI';
+
+export function DecisionQueueActivity({owner,sessionId,onReview}:{owner?:string;sessionId?:string;onReview?:(id:string)=>void}){
+ const state=useDecisionQueue();
+ const [busy,setBusy]=useState(false),[limit,setLimit]=useState(12),[error,setError]=useState('');
+ const lock=useRef(false);
+ async function run(action:()=>Promise<unknown>){
+  if(lock.current)return;
+  lock.current=true;setBusy(true);setError('');
+  try{await action();}catch{setError('Controllo non riuscito. Riprova.');}
+  finally{lock.current=false;setBusy(false);}
+ }
+ if(!owner||state.account!==owner)return <Text style={s.muted}>Scelte non ancora disponibili.</Text>;
+ return <View style={{gap:12}}>
+  {state.loading&&<Text style={s.muted}>Carico le scelte…</Text>}
+  {state.error&&<Text accessibilityRole="alert" style={s.muted}>{state.error}</Text>}
+  {error&&<Text accessibilityRole="alert" style={s.muted}>{error}</Text>}
+  {!state.loading&&!state.error&&!state.records.length&&!state.history.length&&<Text style={s.body}>Nessuna scelta da controllare.</Text>}
+  {state.records.length>0&&<><Text accessibilityRole="header" style={s.heading}>In corso o da verificare</Text>
+   <QuietAction compact label={busy?'Controllo in corso…':'Controlla le conferme'} disabled={busy} onPress={()=>void run(()=>decisionQueue.reconcile())}/>
+   {state.records.map(record=>{
+    const check=state.receiptChecks[record.request_id];
+    return <View key={record.request_id} style={{gap:6,paddingVertical:8,borderTopWidth:1,borderTopColor:v.colors.border}}>
+     <Text style={s.body}>{record.title}</Text>
+     <Text style={s.muted}>{record.phase==='sending'?'Invio in corso…':decisionCopy(record)}</Text>
+     {check?.status===404&&record.phase==='uncertain'&&<Text style={s.muted}>La conferma non è ancora disponibile. La scelta potrebbe essere già salvata.</Text>}
+     {(check?.status===401||check?.status===403)&&<Text style={s.muted}>Accedi di nuovo per controllare questa scelta.</Text>}
+     {check&&check.status!==404&&check.status!==401&&check.status!==403&&<Text style={s.muted}>La verifica è temporaneamente indisponibile. Riprova tra poco.</Text>}
+     {record.phase==='uncertain'&&<Button label="Verifica e riprova la stessa scelta" disabled={busy} onPress={()=>void run(()=>decisionQueue.retry(record.request_id))}/>}
+    </View>;
+   })}
+  </>}
+  {state.history.length>0&&<><Text accessibilityRole="header" style={s.heading}>Scelte archiviate</Text>
+   {state.history.slice(-limit).reverse().map(record=>{
+    const check=state.receiptChecks[record.request_id];
+    return <View key={record.request_id} style={{gap:6,paddingVertical:8,borderTopWidth:1,borderTopColor:v.colors.border}}>
+     <Text style={s.body}>{record.title}</Text>
+     <Text style={s.muted}>{decisionCopy(record)}</Text>
+     {check&&<Text style={s.muted}>{check.status===404?'Ricevuta assente all’ultimo controllo.':'Impossibile leggere la ricevuta.'}</Text>}
+     <QuietAction compact label="Controlla ricevuta" disabled={busy} onPress={()=>void run(()=>decisionQueue.verifyArchived(record.request_id))}/>
+     {onReview&&record.session_id===sessionId&&<QuietAction compact label="Rivedi la card" disabled={busy} onPress={()=>onReview(record.content_id)}/>}
+    </View>;
+   })}
+   {state.history.length>limit&&<QuietAction compact label="Mostra altre" onPress={()=>setLimit(n=>n+12)}/>}
+  </>}
  </View>;
 }

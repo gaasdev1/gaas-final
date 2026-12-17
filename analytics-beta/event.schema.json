@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GAAS beta event v1",
+  "type": "object",
+  "required": [
+    "event_id",
+    "session_id",
+    "user_pseudo",
+    "event_type",
+    "schema_version",
+    "timestamp",
+    "build_version",
+    "algorithm_version",
+    "platform",
+    "source"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "session_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "search_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "user_pseudo": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_type": {
+      "enum": [
+        "search_started",
+        "search_observed",
+        "card_viewed",
+        "action_confirmed",
+        "message_sent",
+        "message_completed",
+        "message_failed",
+        "match_presented",
+        "proposal_chosen",
+        "proposal_rejected",
+        "viewing_declared",
+        "rating_declared",
+        "operation_finished",
+        "operation_failed",
+        "request_uncertain",
+        "search_closed",
+        "search_progress"
+      ]
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "build_version": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9._-]{1,64}$"
+    },
+    "algorithm_version": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9._-]{1,64}$"
+    },
+    "platform": {
+      "enum": [
+        "web",
+        "ios",
+        "android",
+        "unknown"
+      ]
+    },
+    "source": {
+      "enum": [
+        "client_observed",
+        "response_confirmed"
+      ]
+    },
+    "properties": {
+      "type": "object",
+      "properties": {
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "status": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "count": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "reason": {
+          "enum": [
+            "network",
+            "server",
+            "rejected",
+            "unknown",
+            "inactive",
+            "explicit",
+            "like",
+            "dislike",
+            "not_now",
+            "superlike",
+            "watched_liked",
+            "watched_disliked",
+            "seen",
+            "chat",
+            "decision",
+            "choice",
+            "request",
+            "liked",
+            "disliked",
+            "pending",
+            "failed",
+            "ready",
+            "no_candidates",
+            "insufficient_decisions",
+            "insufficient_interests",
+            "insufficient_candidate_support",
+            "unsupported_leader",
+            "unstable_result"
+          ]
+        },
+        "decision_kind": {
+          "enum": [
+            "network",
+            "server",
+            "rejected",
+            "unknown",
+            "inactive",
+            "explicit",
+            "like",
+            "dislike",
+            "not_now",
+            "superlike",
+            "watched_liked",
+            "watched_disliked",
+            "seen",
+            "chat",
+            "decision",
+            "choice",
+            "request",
+            "liked",
+            "disliked",
+            "pending",
+            "failed",
+            "ready",
+            "no_candidates",
+            "insufficient_decisions",
+            "insufficient_interests",
+            "insufficient_candidate_support",
+            "unsupported_leader",
+            "unstable_result"
+          ]
+        },
+        "operation": {
+          "enum": [
+            "network",
+            "server",
+            "rejected",
+            "unknown",
+            "inactive",
+            "explicit",
+            "like",
+            "dislike",
+            "not_now",
+            "superlike",
+            "watched_liked",
+            "watched_disliked",
+            "seen",
+            "chat",
+            "decision",
+            "choice",
+            "request",
+            "liked",
+            "disliked",
+            "pending",
+            "failed",
+            "ready",
+            "no_candidates",
+            "insufficient_decisions",
+            "insufficient_interests",
+            "insufficient_candidate_support",
+            "unsupported_leader",
+            "unstable_result"
+          ]
+        },
+        "rating": {
+          "enum": [
+            "network",
+            "server",
+            "rejected",
+            "unknown",
+            "inactive",
+            "explicit",
+            "like",
+            "dislike",
+            "not_now",
+            "superlike",
+            "watched_liked",
+            "watched_disliked",
+            "seen",
+            "chat",
+            "decision",
+            "choice",
+            "request",
+            "liked",
+            "disliked",
+            "pending",
+            "failed",
+            "ready",
+            "no_candidates",
+            "insufficient_decisions",
+            "insufficient_interests",
+            "insufficient_candidate_support",
+            "unsupported_leader",
+            "unstable_result"
+          ]
+        }
+      },
+      "additionalProperties": true,
+      "description": "Unknown properties are discarded by collector, not retained."
+    }
+  },
+  "additionalProperties": true
+}

@@ -47,7 +47,7 @@ async def page(db,user,revision,offset=0,limit=20,*,bootstrap=False,commit=True)
     revision=meta['revision']
     from app.discovery.store import effective_intent
     from app.discovery.contracts import DurablePreferences
-    preferences=DurablePreferences.model_validate({k:v for k,v in meta.get('catalog_preferences',{}).items() if k in DurablePreferences.model_fields})
+    preferences=DurablePreferences.from_storage({k:v for k,v in meta.get('catalog_preferences',{}).items() if k in DurablePreferences.model_fields})
     intent=effective_intent(DiscoveryIntent.model_validate(meta['intent']),preferences);settings=get_settings();items=[];new=[]
     for raw,(_,card) in zip(row['rows'],serialize_rows(row['rows'])):
         if not hard_match(card,intent,settings.discovery_region,settings.discovery_availability_max_days):continue

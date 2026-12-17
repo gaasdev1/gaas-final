@@ -87,7 +87,7 @@ def rank(cards,prefs,learned,intent,decisions,seed,feature_by_id=None):
         focused_genres=f['genres']&requested if requested else f['genres']
         if requested:
             add('intent_genres',4*len(focused_genres)/max(1,len(f['genres'])),'Coerenza con i generi richiesti')
-        if intent.personalization!='explore':
+        if intent.personalization=='usual':
             add('declared',4*len(focused_genres&liked)-5*len(f['genres']&avoided),'Generi dichiarati nel profilo')
             add('watched',sum(learned.get(g,0) for g in f['genres'] if g in focused_genres or learned.get(g,0)<0),'Giudizi sui contenuti già visti')
         for dimension,weight in [('genres',4),('keywords',6),('duration',1.5),('language',1.5),('year',1)]:
@@ -228,13 +228,13 @@ def compatibility_readiness(decisions,ranked,intent,previous,policy,*,advance_st
     digest=(ranked[0]['affinity']['compatibility']['evidence_revision'] if ranked else hashlib.sha256(str(sorted((str(d['content_id']),d['decision_kind']) for d in decisions)).encode()).hexdigest())
     top=[str(c['id']) for c in selected];same=bool(top and prior.get('top_ids') and top[0]==prior['top_ids'][0]);changed=digest!=prior.get('evidence_digest')
     stable=(prior.get('stable_updates',0)+1 if same else 1) if advance_stability and changed else prior.get('stable_updates',0) if same and not changed else 0
-    historical=bool(leader and (history_bootstrap and leader['affinity']['support']['historical_positive_titles']>=2 or prior.get('historical_bootstrap') and same and not changed))
+    historical=bool(intent.personalization!='current_search' and leader and (history_bootstrap and leader['affinity']['support']['historical_positive_titles']>=2 or prior.get('historical_bootstrap') and same and not changed))
     missing=[]
     if not ranked:missing.append('no_candidates')
     elif not selected:missing.append('insufficient_candidate_support')
     if selected and stable<policy.stable_updates and not historical:missing.append('unstable_result')
     question=axis=None;message=None
-    if not ranked:message='Nessun titolo rispetta tutti i criteri. Rivedi un vincolo nella Chat.'
+    if not ranked:message=('Non ci sono altre proposte valide con questi criteri. Cambia un criterio nella Chat o avvia una nuova ricerca.' if intent.rejected_proposal_ids else 'Nessun titolo rispetta tutti i criteri. Rivedi un vincolo nella Chat.')
     elif not selected:
         from app.discovery.candidate_support import discriminating_question
         cache={str(c['id']):features(c) for c in ranked}

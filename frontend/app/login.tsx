@@ -1,5 +1,6 @@
 import {visual as brand} from '@/config/visual';
 import {Text,TextInput} from '@/components/Typography';
+import {Wordmark} from '@/components/brand/Wordmark';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
@@ -65,10 +66,10 @@ function LoginForm() {
     <View style={styles.screen}>
       <View style={styles.glow} />
       <View style={styles.shell}>
-        <View style={styles.top}><View style={styles.logoMark}><Sparkles color={brand.colors.accent} size={18} /></View><Text style={styles.logo}>GAAS</Text></View>
+        <View style={styles.top}><View style={styles.logoMark}><Sparkles color={brand.colors.accent} size={18} /></View><Wordmark width={48} ink={brand.colors.text} accent={brand.colors.accent}/></View>
         <View style={styles.hero}>
           <Text style={styles.title}>{notice ? 'Conferma la tua email.' : mode === 'login' ? 'Bentornato.' : 'Crea il tuo account.'}</Text>
-          <Text style={styles.copy}>{mode === 'login' ? 'Accedi con email e password. Ritroverai il tuo profilo e le tue preferenze.' : 'Registrati con un indirizzo che controlli. Potrebbe essere richiesta la conferma email.'}</Text>
+          <Text style={styles.copy}>{mode === 'login' ? 'Il divano ti aspettava. Accedi con email e password.' : 'Nessun esame di cinema. Usa un’email che controlli: potrebbe servirne la conferma.'}</Text>
         </View>
         <View style={styles.panel}>
           <View style={styles.authButton}><Mail color={brand.colors.accent} size={17} /><Text style={styles.authText}>{mode === 'login' ? 'Accesso con email' : 'Registrazione con email'}</Text></View>

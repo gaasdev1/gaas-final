@@ -9,7 +9,8 @@ import Svg,{Rect} from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import {Film} from 'lucide-react-native';
 import {visual as v} from '@/config/visual';
-import {premiumMatchFrame,alignmentCandidateFrame,alignmentLanding,type MotionRect} from '@/services/cinematic-motion';
+import {premiumMatchFrame,alignmentCandidateFrame,alignmentLanding,cinematic,type MotionRect} from '@/services/cinematic-motion';
+import {MatchWordmark} from './brand/MatchWordmark';
 import type {Content} from '@/types/content';
 import type {MatchCinema} from './MatchCinema';
 
@@ -45,9 +46,11 @@ export function PerfectAlignmentScene({item,candidates=[],cinema,posterAvailable
  const dim=useAnimatedStyle(()=>({opacity:premiumMatchFrame(cinema.preparing?0:cinema.elapsed.value).dark}));
  const ambient=useAnimatedStyle(()=>({opacity:posterAvailable?premiumMatchFrame(cinema.preparing?0:cinema.elapsed.value).ambient:0,transform:[{scale:1.45}]}));
  const card=useAnimatedStyle(()=>{const f=premiumMatchFrame(cinema.preparing?0:cinema.elapsed.value),landing=alignmentLanding(f.caption,posterWidth,center,target,{width,height:Math.min(height,center?center.y+posterHeight/2+21:height)});return {transform:[{translateX:landing.x},{translateY:18*(1-f.convergence)+landing.y},{scale:(.86+.14*f.convergence)*landing.scale}]};});
- const front=useAnimatedStyle(()=>({transform:[{perspective:1200},{rotateY:premiumMatchFrame(cinema.preparing?0:cinema.elapsed.value).rotation+'deg'}]}));
+ // WebKit can paint the clipped image on the reverse side even with
+ // backface-visibility. Only draw the face turned toward the viewer.
+ const front=useAnimatedStyle(()=>{const {rotation}=premiumMatchFrame(cinema.preparing?0:cinema.elapsed.value);return {opacity:rotation<90?1:0,transform:[{perspective:1200},{rotateY:Math.min(90,rotation)+'deg'}]};});
  const initialPoster=useAnimatedStyle(()=>({opacity:1-premiumMatchFrame(cinema.preparing?0:cinema.elapsed.value).obsidian}));
- const back=useAnimatedStyle(()=>({transform:[{perspective:1200},{rotateY:premiumMatchFrame(cinema.preparing?0:cinema.elapsed.value).backRotation+'deg'}]}));
+ const back=useAnimatedStyle(()=>{const {backRotation}=premiumMatchFrame(cinema.preparing?0:cinema.elapsed.value);return {opacity:backRotation>=-90?1:0,transform:[{perspective:1200},{rotateY:Math.max(-90,backRotation)+'deg'}]};});
  const edge=useAnimatedStyle(()=>{const f=premiumMatchFrame(cinema.preparing?0:cinema.elapsed.value);return {opacity:f.glow*2.6};});
  const spine=useAnimatedStyle(()=>{const f=premiumMatchFrame(cinema.preparing?0:cinema.elapsed.value);return {opacity:Math.pow(Math.sin(f.rotation*Math.PI/180),8)*.9};});
  const heading=useAnimatedStyle(()=>{const f=premiumMatchFrame(cinema.preparing?0:cinema.elapsed.value);return {transform:[{translateY:(1-f.announcement)*34*fontScale}]};});
@@ -58,6 +61,7 @@ export function PerfectAlignmentScene({item,candidates=[],cinema,posterAvailable
   <View pointerEvents="none" style={[StyleSheet.absoluteFill,{alignItems:'center',justifyContent:'center',overflow:'hidden'}]}>{posterAvailable&&item.image_url&&<Animated.View style={[{width:posterWidth+128,height:posterHeight+120,overflow:'hidden',borderRadius:999},ambient]}><Image source={{uri:matchPosterSource(item.image_url)}} blurRadius={28} resizeMode="cover" style={styles.fill}/><LinearGradient colors={[v.colors.background,'transparent',v.colors.background]} locations={[0,.5,1]} style={StyleSheet.absoluteFill}/><LinearGradient colors={[v.colors.background,'transparent',v.colors.background]} locations={[0,.5,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/></Animated.View>}<LinearGradient colors={['rgba(8,9,11,.18)','rgba(8,9,11,0)','rgba(8,9,11,.65)']} locations={[0,.5,1]} style={StyleSheet.absoluteFill}/></View>
   <SafeAreaView style={styles.fill}><View onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width>0&&height>0)setBounds(old=>old.width===width&&old.height===height?old:{width,height});}} style={styles.shell}>
    <ScrollView style={{flex:1,width:'100%'}} contentContainerStyle={styles.composition}>
+    <View pointerEvents="none" style={{minHeight:36,alignItems:'center',justifyContent:'center'}}><MatchWordmark confirmed={cinema.playing&&!cinema.preparing} clock={cinema.elapsed} clockScale={cinematic.revealDuration/cinematic.reveal} width={110}/></View>
     <View accessibilityElementsHidden={cinema.stage<1} importantForAccessibility={cinema.stage<1?'no-hide-descendants':'auto'} aria-hidden={cinema.stage<1} style={{height:32*fontScale,overflow:'hidden',alignItems:'center',justifyContent:'center'}}><Animated.View testID="match-announcement-mask" style={heading}><Text accessibilityRole="header" style={styles.announcement}>IT'S A MATCH<Text style={{color:v.colors.accent}}> ·</Text></Text></Animated.View></View>
     <View ref={stage} collapsable={false} style={{height:posterHeight+42,width:'100%',alignItems:'center',justifyContent:'center'}}>
      {others.map((other,index)=><Candidate key={other.id} item={other} side={index===0?-1:1} width={posterWidth} height={posterHeight} cinema={cinema} available={candidateIds?.has(other.id)??false}/>)}
@@ -88,7 +92,7 @@ export function PremiumMatchReveal(props:Props){
 }
 const styles=StyleSheet.create({
  fill:{flex:1},shell:{flex:1,width:'100%',maxWidth:520,alignSelf:'center'},composition:{flexGrow:1,paddingHorizontal:20,paddingVertical:16,alignItems:'center',justifyContent:'center',gap:12},
- card:{position:'absolute',borderRadius:16,overflow:'hidden',backgroundColor:v.colors.raised,borderWidth:1,borderColor:'rgba(244,243,239,.18)'},face:{backfaceVisibility:'hidden',top:0,left:0},
+ card:{position:'absolute',borderRadius:16,overflow:'hidden',backgroundColor:v.colors.raised,borderWidth:1,borderColor:'rgba(244,243,239,.18)'},face:{top:0,left:0},
  announcement:{fontFamily:v.font,color:v.colors.text,fontWeight:'700',fontSize:16,lineHeight:24,letterSpacing:3,textAlign:'center'},title:{fontFamily:v.font,color:v.colors.text,fontWeight:'700',fontSize:30,lineHeight:36,textAlign:'center'},
  fallback:{flex:1,alignItems:'center',justifyContent:'center',padding:16,gap:12},fallbackTitle:{fontFamily:v.font,color:v.colors.text,fontSize:16,lineHeight:22,textAlign:'center'},
  skip:{minHeight:48,paddingHorizontal:16,justifyContent:'center'},skipText:{fontFamily:v.font,color:v.colors.muted,fontSize:13,lineHeight:18},

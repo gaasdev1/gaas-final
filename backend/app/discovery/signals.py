@@ -36,7 +36,7 @@ def declared_weights(prefs,vocab):
 
 def declared_from_row(row,vocab):
  if not row:return DurablePreferences()
- if row.get('discovery_settings'):return DurablePreferences.model_validate(row['discovery_settings'])
+ if row.get('discovery_settings'):return DurablePreferences.from_storage(row['discovery_settings'])
  combined={}
  for name,value in (row.get('genre_weights') or {}).items():
   known=matching_name(name,vocab['genres'])

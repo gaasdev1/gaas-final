@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from app.models.entities import Profile,Content,UserPreference,Genre,ContentGenre
 from app.discovery import store
-from app.discovery.contracts import DiscoveryIntent,DurablePreferences,ChatOperation,ChatRequest,CatalogLookup,IntentUpdate
+from app.discovery.contracts import DiscoveryIntent,DurablePreferences,ChatOperation,ChatRequest,CatalogLookup,IntentUpdate,SearchReset
 from app.api.routes.discovery import chat,save_preferences,reset
 from app.discovery.search import initial_context,execute_lookup
 
@@ -112,8 +112,36 @@ class GlobalDiscoveryTests(unittest.IsolatedAsyncioTestCase):
  async def test_reset_keeps_conversation_beyond_twenty_messages_and_permanent_preferences(self):
   previous=await store.state(self.db,self.user.id);history=[{'role':'user','content':f'TEST ONLY {i}'} for i in range(24)]
   previous=await store.update(self.db,self.user.id,previous,previous['intent'],history,recompute=False);await self.db.commit()
-  result=await reset(IntentUpdate(version=previous['version'],intent=DiscoveryIntent()),self.user,self.db)
+  result=await reset(SearchReset(version=previous['version'],intent=DiscoveryIntent()),self.user,self.db)
   self.assertEqual(result['conversation'][:24],history);self.assertEqual(await store.preferences(self.db,self.user.id),self.prefs)
+ async def test_tonight_exploration_clears_search_constraints_but_keeps_permanent_exclusions(self):
+  from app.discovery.feed_page import page
+  self.prefs=DurablePreferences(favorite_genres=['Documentario'],blocked_genres=['Horror'],min_year=2009)
+  updated=await save_preferences(self.prefs,self.user,self.db,None)
+  old=updated['state']
+  prior=await store.state(self.db,self.user.id)
+  active=await reset(SearchReset(version=old['version'],start_with_criteria=True,
+    intent=DiscoveryIntent(personalization='explore',catalog_filter_overrides=['min_year','max_year','min_public_rating'])),self.user,self.db)
+  persisted=await store.state(self.db,self.user.id)
+  self.assertEqual(active['intent']['personalization'],'current_search')
+  self.assertEqual(active['intent']['genres'],[])
+  self.assertIsNone(active['intent']['min_year'])
+  self.assertNotEqual(persisted['seed'],prior['seed'])
+  self.assertEqual(active['feed_revision'],old['feed_revision']+1)
+  self.assertEqual(active['conversation'][:-1],old['conversation'])
+  all_ids=set()
+  offset=0
+  while offset is not None:
+   result=await page(self.db,self.user.id,active['feed_revision'],offset)
+   all_ids.update(card['id'] for card in result['items'])
+   offset=result['next_offset']
+  self.assertIn(str(self.docs[0]),all_ids)
+  self.assertNotIn(str(self.horror),all_ids)
+  self.assertEqual(await store.preferences(self.db,self.user.id),self.prefs)
+  reply,model=await self.ask('Mi suggerisci qualcosa di particolare?',ChatOperation(operation='inform',assistant_message='Ti propongo di esplorare il catalogo.'))
+  self.assertFalse(reply['feed_updated'])
+  self.assertEqual(model.call_args.args[1],active['conversation'][-1:])
+
  async def test_external_reference_is_not_imported_and_ambiguous_titles_do_not_fetch_arbitrary_details(self):
   before=await self.db.scalar(text('SELECT count(*) FROM content'))
   replies=[{'results':[{'id':123,'media_type':'movie','title':'TEST ONLY Outside','adult':False}]},{'title':'TEST ONLY Outside','runtime':170,'genres':[{'name':'Thriller'}],'overview':'Verified mock provider metadata'}]

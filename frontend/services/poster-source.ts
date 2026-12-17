@@ -1,5 +1,6 @@
 import {PixelRatio,Image} from 'react-native';
 import {catalogImages} from '@/config/catalog-images';
+import {coverSourceWidth} from './discovery-layout';
 // Transform only the exact configured image origin/path. Other providers stay intact.
 export function posterSource(uri:string|undefined,width:number,density=PixelRatio?.get?.()??1,kind:'poster'|'backdrop'='poster'){
  if(!uri)return undefined;
@@ -14,6 +15,11 @@ export function posterSource(uri:string|undefined,width:number,density=PixelRati
  }catch{return uri;}
 }
 export const matchPosterSource=(uri:string|undefined)=>posterSource(uri,360,Math.min(2,PixelRatio?.get?.()??1));
+// A 780px portrait supplies up to 1170px of artwork without requesting the unbounded original.
+export function discoveryPosterSource(uri:string|undefined,width:number,height:number,density=PixelRatio?.get?.()??1){
+ const displayWidth=coverSourceWidth(width,height,2/3);
+ return posterSource(uri,Math.min(780,displayWidth*Math.min(2,Math.max(1,density))),1);
+}
 const primed=new Set<string>();
 export function primePosters(uris:(string|undefined)[]){for(const uri of [...new Set(uris.filter((x):x is string=>!!x))].slice(0,2)){
  if(primed.has(uri))continue;if(primed.size>=24)primed.delete(primed.values().next().value!);primed.add(uri);

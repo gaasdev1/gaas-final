@@ -2,6 +2,26 @@
 import re
 from fastapi import HTTPException
 from app.discovery.contracts import ChatOperation,DiscoveryIntent
+from app.discovery.genres import LOOKUP,genre_id,genre_label,matching_name
+
+_REQUEST_PREFIX = (
+    r"(?:(?:nuova ricerca|(?:vorrei )?cambiare direzione|cambio direzione|"
+    r"(?:cambia|cambiamo|voglio cambiare) genere|anzi|oggi|stasera|adesso|ok)\s*[:,]?\s+)?"
+    r"(?:(?:voglio|cerco|cerca|mostrami|vorrei|meglio|fammi vedere|passiamo a(?:l|lla|i|lle)?)"
+    r"(?: vedere| guardare| provare)?\s+)?"
+)
+_GENRE_REQUEST = re.compile(
+    _REQUEST_PREFIX+r"(?:solo\s+)?(?:(?:un|una|dei|delle|il|la)\s+)?"
+    r"(?:(film|serie(?: tv)?)\s+(?:d['’]|di\s+)?(?:genere\s+)?)?"
+    r"([a-zà-ÿ][a-zà-ÿ &-]*?)(?:\s*,?\s+per favore)?[.!?]?", re.I,
+)
+_AFFIRM_EXCEPTION = re.compile(
+    r"(?:usa l['’]eccezione solo per questa ricerca|(?:s[iì]|confermo|va bene|ok)"
+    r"(?:\s*,?\s+solo (?:per )?questa ricerca)?)[.!]?", re.I,
+)
+_DECLINE_EXCEPTION = re.compile(
+    r"(?:mantieni l['’]esclusione|no(?:\s*,?\s+(?:grazie|lascia stare))?)[.!]?", re.I,
+)
 
 
 def explicit_duration_refinement(message,previous):
@@ -20,6 +40,82 @@ def explicit_search(message,previous,vocab):
     genre=matching_name(term,vocab['genres']);minutes=int(minutes)
     if not genre or not 5<=minutes<=360:return None
     return DiscoveryIntent(category='tv' if category and category.casefold().startswith('serie') else 'movie' if category else previous['category'],genres=[genre],max_minutes=minutes)
+
+
+def explicit_genre_refinement(message, previous, vocab):
+    """Replace the genre of the current search while keeping its other filters."""
+    match=_GENRE_REQUEST.fullmatch(message.strip())
+    if not match:
+        return None
+    category, term=match.groups()
+    term={'documentari':'documentario','commedie':'commedia','drammi':'dramma'}.get(term.casefold(),term)
+    genre=matching_name(term,vocab['genres'])
+    if genre is None:
+        return None
+    current=DiscoveryIntent.model_validate(previous)
+    return current.model_copy(update={
+        'category': ('movie' if category.casefold()=='film' else 'tv') if category else current.category,
+        'genres': [genre],
+        'exclude_genres':[g for g in current.exclude_genres if genre_id(g)!=genre_id(genre)],
+    })
+
+def exception_reply(message, previous, prefs):
+    """Resolve only the last question and exactly the stored request."""
+    last=next((m for m in reversed(previous['conversation']) if m.get('role')=='assistant'),{})
+    question=last.get('genre_exception')
+    message=message.strip()
+    affirmative=_AFFIRM_EXCEPTION.fullmatch(message)
+    negative=_DECLINE_EXCEPTION.fullmatch(message)
+    if not (affirmative or negative):
+        return None,[]
+    if not question and not last.get('constraint_conflict') and not message.casefold().startswith(('usa l','mantieni l')):
+        return None,[]
+    if not question or question['version']!=previous['version']:
+        return ChatOperation(operation='clarify',assistant_message='Quella domanda appartiene a un’altra ricerca. Dimmi quale genere cerchi adesso.'),[]
+    if negative:
+        return ChatOperation(operation='inform',assistant_message='Tengo l’esclusione. Puoi scegliere un altro genere.'),[]
+    intent=DiscoveryIntent.model_validate(question['intent'])
+    granted=[b for b in prefs.blocked_genres if b in question['genres']]
+    return ChatOperation(operation='update_intent',assistant_message='Applico l’eccezione a questa ricerca.',intent=intent),granted
+
+def unsupported_genre_change(message, current, proposed, vocab, reference_genres=()):
+    """A model suggestion may not silently replace genres without text support."""
+    old={genre_id(g) for g in current.genres}
+    new={genre_id(g) for g in proposed.genres}
+    if old and not new and not re.search(
+        r"\b(?:(?:qualsiasi|qualunque) genere|tutti i generi|nessun (?:filtro di )?genere|"
+        r"(?:togli|rimuovi|azzera) (?:tutti i filtri|(?:il filtro (?:sul|di) )?genere))\b",message,re.I
+    ):
+        return True
+    mentions={}
+    known={genre_id(g) for g in vocab['genres']}
+    for alias in LOOKUP:
+        key=genre_id(alias)
+        if key not in known:
+            continue
+        for match in re.finditer(r'(?<!\w)'+re.escape(alias)+r'(?!\w)',message,flags=re.I):
+            before=message[:match.start()]
+            denied=bool(re.search(r"\b(?:niente|senza|no|non(?: voglio| mi va| mi interessa)?)\s+(?:(?:un|una|il|la|dei|le|gli)\s+)?$",before,re.I))
+            if key not in mentions or match.end()>mentions[key][0]:
+                mentions[key]=(match.end(),denied)
+    allowed={key for key,(_,denied) in mentions.items() if not denied}
+    denied={key for key,(_,denied) in mentions.items() if denied}
+    if reference_genres and not allowed and re.match(r'^\s*(?:come|simil[ei] a|qualcosa come)\b',message,re.I):
+        return bool(new&denied or new-{genre_id(g) for g in reference_genres})
+    if new&denied or new-old-allowed:
+        return True
+    requested=re.search(r"\b(?:cerco|cerca|voglio|vorrei|mostrami|genere|passiamo|cambio direzione)\b",message,re.I)
+    return bool(requested and allowed and new!=allowed)
+
+def applied_search_summary(intent):
+    category='film' if intent.category=='movie' else 'serie TV'
+    details=[category]
+    if intent.genres:details.append(', '.join(genre_label(g) for g in intent.genres))
+    if intent.min_year and intent.max_year:details.append(f'{intent.min_year}–{intent.max_year}')
+    elif intent.min_year:details.append(f'dal {intent.min_year}')
+    elif intent.max_year:details.append(f'fino al {intent.max_year}')
+    if intent.max_minutes:details.append(f'massimo {intent.max_minutes} min'+(' per episodio' if intent.category=='tv' else ''))
+    return 'Cerco '+ ' · '.join(details)+'.'
 
 
 def plan(payload,previous,selected,vocab):

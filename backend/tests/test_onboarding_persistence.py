@@ -29,6 +29,23 @@ class OnboardingPersistenceTests(unittest.IsolatedAsyncioTestCase):
     async def test_existing_preferences_selected_platform_persist_and_reread(self):
         await self.check_persistence(existing=True, with_platform=True)
 
+    async def test_skip_neither_creates_tastes_nor_overwrites_preexisting_settings(self):
+        existing_id = uuid4()
+        self.db.add(Profile(id=existing_id, username='TEST_ONLY_EXISTING', onboarding_completed=False))
+        await self.db.flush()
+        self.db.add(UserPreference(user_id=existing_id, genre_weights={'horror': -0.8},
+                                    preferred_types=['tv'], discovery_settings={'blocked_genres': ['Horror']}))
+        await self.db.commit()
+        for user in [self.user, await self.db.get(Profile, existing_id)]:
+            await save_onboarding(OnboardingIn(skip_preferences=True, favorite_genres=['Comedy']), user, self.db)
+        async with self.sessions() as reader:
+            self.assertTrue((await reader.get(Profile, self.user.id)).onboarding_completed)
+            self.assertIsNone(await reader.scalar(select(UserPreference).where(UserPreference.user_id == self.user.id)))
+            old = await reader.scalar(select(UserPreference).where(UserPreference.user_id == existing_id))
+            self.assertEqual(old.discovery_settings, {'blocked_genres': ['Horror']})
+            self.assertEqual(old.preferred_types, ['tv'])
+            self.assertTrue((await reader.get(Profile, existing_id)).onboarding_completed)
+
     async def check_persistence(self, existing, with_platform):
         platform = str(uuid4())
         if existing:

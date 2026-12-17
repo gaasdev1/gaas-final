@@ -1,6 +1,21 @@
 // reveal is the shared scene timeline; revealDuration is its playback time in ms.
 // Presentation geometry only. Gesture acceptance and domain state live elsewhere.
 export const cinematic={returnSpring:{stiffness:250,damping:23,mass:.8},exit:260,travel:680,reveal:1800,revealDuration:3000,revealHold:1400,revealExit:360};
+const matchExitStart=cinematic.revealDuration+cinematic.revealHold;
+export const matchPlaybackEnd=matchExitStart+cinematic.revealExit;
+export function matchPlaybackFrame(time:number){
+ 'worklet';
+ const elapsed=Math.min(cinematic.reveal,time*cinematic.reveal/cinematic.revealDuration);
+ const phase=time>=matchPlaybackEnd?6:elapsed>=1740?5:elapsed>=1600?4:elapsed>=1350?1:0;
+ const fade=Math.max(0,Math.min(1,(time-matchExitStart)/cinematic.revealExit));
+ return {elapsed,phase,fade};
+}
+export function advanceMatchPlayback(time:number,frameDelta:number){
+ 'worklet';
+ // A suspended browser must resume the scene instead of skipping its frames.
+ const delta=frameDelta>1000?50:Math.max(0,frameDelta);
+ return Math.min(matchPlaybackEnd,time+delta);
+}
 export function swipePresentation(dx:number,dy=0,reduced=false){
  'worklet';
  const p=Math.max(-1,Math.min(1,dx/160)),strength=Math.abs(p);

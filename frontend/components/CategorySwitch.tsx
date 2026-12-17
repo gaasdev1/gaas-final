@@ -7,6 +7,7 @@ import {motion} from '@/config/motion';
 import {useReducedMotion,MotionPressable} from './Motion';
 
 const options=[{key:'movie',label:'Film'},{key:'tv',label:'Serie TV'}] as const;
+const selectorSpring={...motion.selectionSpring,stiffness:300,damping:26};
 type Category=typeof options[number]['key'];
 export function CategorySwitch({category,onCategory}:{category:string;onCategory:(key:Category)=>void}){
  const reduced=useReducedMotion(),{width,fontScale}=useWindowDimensions();
@@ -19,8 +20,8 @@ export function CategorySwitch({category,onCategory}:{category:string;onCategory
   if(!valid)return;
   const snap=!initialized.current||geometry.current!==geometryKey||previous.current===category||reduced;
   for(const value of [x,w,y,h])cancelAnimation(value);
-  x.value=snap?selected.x:withSpring(selected.x,motion.selectionSpring);
-  w.value=snap?selected.width:withSpring(selected.width,motion.selectionSpring);
+  x.value=snap?selected.x:withSpring(selected.x,selectorSpring);
+  w.value=snap?selected.width:withSpring(selected.width,selectorSpring);
   y.value=selected.y;h.value=selected.height;
   initialized.current=true;previous.current=category;geometry.current=geometryKey;
   return()=>{for(const value of [x,w,y,h])cancelAnimation(value);};

@@ -15,6 +15,10 @@ router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 async def save_onboarding(payload: OnboardingIn, user: Profile = Depends(current_user), db: AsyncSession = Depends(get_db)) -> dict:
     if user.onboarding_completed:
         return {"ok": True, "already_completed": True}
+    if payload.skip_preferences:
+        user.onboarding_completed = True
+        await db.commit()
+        return {"ok": True}
     selected = [key for key, value in payload.category_weights.items() if value > 0]
     for category in selected:
         require_beta_category(category)

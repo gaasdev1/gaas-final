@@ -1,39 +1,183 @@
-import {posterSource} from '@/services/poster-source';
-import {coverSourceWidth} from '@/services/discovery-layout';
-import {Text} from '@/components/Typography';
-import {forYouCaption} from '@/services/for-you-reasons';
-import {useEffect,useRef,useState,type RefObject} from 'react';
-import {ImageBackground,View,Pressable,ActivityIndicator,useWindowDimensions} from 'react-native';
-import Animated,{useSharedValue,useAnimatedStyle,withTiming,withSpring,cancelAnimation} from 'react-native-reanimated';
+import {Image,ImageBackground,Pressable,StyleSheet,View,useWindowDimensions} from 'react-native';
+import Animated,{cancelAnimation,interpolateColor,useAnimatedStyle,useSharedValue,withTiming,type SharedValue} from 'react-native-reanimated';
 import {LinearGradient} from 'expo-linear-gradient';
-import {Bookmark,Info,Lightbulb,Check} from 'lucide-react-native';
+import {ChevronRight,Info,Lightbulb,Sparkles} from 'lucide-react-native';
+import {useEffect,useRef,useState,type RefObject} from 'react';
 import type {Content} from '@/types/content';
-import {visual as v} from '@/config/visual';
-import {MotionPressable,useReducedMotion,useMotionPreferenceReady} from './Motion';
-import {uiStyles as s} from './MobileUI';
-export function ForYouPage({item,index,total,height,busy,saved,onOpen,onReason,onSave,active=true,presented,available=true}:{item:Content;available?:boolean;index:number;total:number;height:number;busy:boolean;saved:boolean;onOpen:(origin?:RefObject<View>)=>void;onReason:()=>void;onSave:(origin?:RefObject<View>)=>void;active?:boolean;presented?:Set<string>}){
- const posterRoot=useRef<View>(null);const {fontScale,width}=useWindowDimensions(),expanded=fontScale>1.3,reduced=useReducedMotion(),ready=useMotionPreferenceReady(),localSeen=useRef(new Set<string>()),seen=presented??localSeen.current;
- const artworkWidth=Math.min(560,width)-24;const portrait=!!item.image_url;const imageUri=posterSource(item.image_url||item.banner_url,coverSourceWidth(artworkWidth,height,portrait?2/3:16/9),undefined,portrait?'poster':'backdrop');
- const progress=useSharedValue(1),press=useSharedValue(0),labelScale=useSharedValue(1),[failed,setFailed]=useState(false);
- useEffect(()=>setFailed(false),[item.id]);
- useEffect(()=>{cancelAnimation(progress);cancelAnimation(press);cancelAnimation(labelScale);labelScale.value=1;press.value=0;if(!ready)return;
-  if(!active){progress.value=1;return;}if(seen.has(item.id)){progress.value=1;return;}
-  seen.add(item.id);progress.value=reduced?1:0;labelScale.value=reduced?1:.94;if(!reduced){progress.value=withTiming(1,{duration:460});labelScale.value=withSpring(1,{stiffness:220,damping:18});}
-  return()=>{cancelAnimation(progress);cancelAnimation(press);cancelAnimation(labelScale);};
- },[item.id,active,reduced,ready,seen]);
- const artwork=useAnimatedStyle(()=>({transform:[{scale:.88+.12*progress.value},{translateY:(1-progress.value)*32},{translateX:press.value*4}]}));
- const spatial=useAnimatedStyle(()=>({transform:[{perspective:1000},{rotateY:reduced?'0deg':`${press.value*3.5}deg`},{rotateX:reduced?'0deg':`${press.value*-1.5}deg`},{scale:reduced?1:1-press.value*.012}]}));
- const label=useAnimatedStyle(()=>{const p=Math.max(0,Math.min(1,(progress.value-.12)/.75));return {opacity:p,transform:[{translateY:18*(1-p)},{scale:labelScale.value}]};});
- const metadata=useAnimatedStyle(()=>{const p=Math.max(0,Math.min(1,(progress.value-.28)/.72));return {opacity:p,transform:[{translateY:26*(1-p)},{translateX:-press.value*2}]};});
- const edge=useAnimatedStyle(()=>({opacity:press.value*.12}));
- const settle=()=>{cancelAnimation(progress);cancelAnimation(labelScale);labelScale.value=1;progress.value=1;};
- return <View testID={'for-you-page-'+item.id} accessibilityElementsHidden={!active} importantForAccessibility={active?'auto':'no-hide-descendants'} aria-hidden={!active} style={{height:expanded?undefined:height,minHeight:height,padding:12,paddingTop:0}}><Animated.View ref={posterRoot} collapsable={false} testID="for-you-spatial" style={[{flex:1,minHeight:expanded?height:0,borderRadius:v.radius.poster,overflow:'hidden',backgroundColor:v.colors.surface},spatial]}>
- <Animated.View testID="for-you-artwork" pointerEvents="none" style={[{position:'absolute',top:0,left:0,right:0,bottom:0},artwork]}>{!failed&&(item.banner_url||item.image_url)?<ImageBackground accessibilityLabel={'Poster di '+item.title} source={{uri:imageUri!}} resizeMode="cover" onError={()=>setFailed(true)} style={{flex:1}}/>:<LinearGradient colors={[v.colors.raised,v.colors.surface,v.colors.background]} style={{flex:1,alignItems:'center',justifyContent:'center'}}><Text style={s.muted}>Locandina non disponibile</Text></LinearGradient>}</Animated.View>
- <Pressable accessible={false} focusable={false} tabIndex={-1} disabled={!active} onPressIn={()=>{settle();press.value=reduced?0:withTiming(1,{duration:80});}} onPressOut={()=>{press.value=reduced?0:withSpring(0,{stiffness:300,damping:26});}} onPress={()=>{settle();onOpen(posterRoot);}} style={{position:'absolute',top:0,left:0,right:0,bottom:0}}/>
- <Animated.View pointerEvents="none" style={[{position:'absolute',top:0,left:0,right:0,bottom:0,borderWidth:2,borderRadius:v.radius.poster,borderColor:v.colors.accent},edge]}/>
- <LinearGradient pointerEvents="box-none" colors={['rgba(5,8,12,.25)','transparent','rgba(5,8,12,.8)','#080B0F']} locations={[0,.22,.58,1]} style={{flex:1,justifyContent:'space-between',padding:height<500?16:20,gap:height<500?12:32}}>
- <Animated.View style={[{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:10},label]}><View accessible accessibilityRole="text" accessibilityLabel={`Proposta ${index+1} di ${total}`} style={{flexDirection:'row',gap:6,marginLeft:'auto',alignItems:'center',paddingHorizontal:8,paddingVertical:8,borderRadius:12,backgroundColor:'rgba(8,9,11,.82)'}}>{Array.from({length:total},(_,position)=><View key={position} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={{width:position===index?18:5,height:5,borderRadius:3,backgroundColor:position===index?v.colors.text:v.colors.muted,opacity:position===index?1:.85}}/>)}</View></Animated.View>
- <View style={{gap:16,paddingTop:expanded?160:0}}><Animated.View style={metadata}><Text numberOfLines={expanded?undefined:3} style={[s.title,{...v.type.hero,fontWeight:'700'}]}>{item.title}</Text><Text style={[s.muted,{color:'#D4DBE3',marginTop:10}]}>{[item.release_year,item.content_type==='tv'?'Serie TV':'Film',(item.content_type==='tv'?item.episode_runtime_minutes:item.runtime_minutes)?`${item.content_type==='tv'?item.episode_runtime_minutes:item.runtime_minutes} min${item.content_type==='tv'?'/ep.':''}`:null].filter(Boolean).join(' · ')}</Text><Text numberOfLines={expanded?undefined:2} style={[s.body,{marginTop:12}]}>{available?forYouCaption(item):'Le tue preferenze sono cambiate'}</Text></Animated.View>
- {!available&&<Text accessibilityLiveRegion="polite" style={{fontFamily:v.font,color:v.colors.muted,fontSize:13}}>Non più nella selezione aggiornata</Text>}<View style={{flexDirection:'row',alignItems:'center',gap:12}}>{[{label:saved?'Salvato: '+item.title:'Salva '+item.title,Icon:saved?Check:Bookmark,action:()=>onSave(posterRoot),disabled:busy||saved||!available,primary:true},{label:'Dettagli di '+item.title,Icon:Info,action:()=>onOpen(posterRoot)},{label:'Perché per me: '+item.title,Icon:Lightbulb,action:onReason,disabled:!available}].map(({label,Icon,action,disabled,primary})=><MotionPressable key={primary?'save':label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled:!!disabled||!active,busy:!!primary&&busy}} disabled={disabled||!active} onPress={()=>{settle();action();}} style={{width:52,height:52,justifyContent:'center',borderRadius:v.radius.poster,backgroundColor:primary?v.colors.accent:'rgba(255,255,255,.12)',opacity:busy&&primary?.5:1}}>{primary&&busy?<ActivityIndicator size="small" color={v.colors.onAccent}/>:<Icon size={22} color={primary?v.colors.onAccent:v.colors.text}/>}</MotionPressable>)}</View>
- </View></LinearGradient></Animated.View></View>;
+import {visual as v,genreLabel} from '@/config/visual';
+import {uniqueGenres} from '@/services/genres';
+import {posterSource} from '@/services/poster-source';
+import {Text} from '@/components/Typography';
+import {VaultSeal,type VaultVisualState} from './brand/VaultSeal';
+import {MotionPressable,useReducedMotion} from './Motion';
+import {posterLight,posterRadius} from './PosterLight';
+
+type Props={
+ item:Content;index:number;height:number;pageWidth?:number;offset?:SharedValue<number>;previous?:Content;next?:Content;
+ active?:boolean;available?:boolean;busy:boolean;saved:boolean;saveState?:VaultVisualState;
+ update?:{onPress:()=>void};
+ onOpen:(origin?:RefObject<View>)=>void;onReason:()=>void;onSave:(origin?:RefObject<View>)=>void;
+};
+
+function artworkSource(item:Content,width:number,height:number){
+ return item.image_url
+  ?posterSource(item.image_url,width)
+  :posterSource(item.banner_url,Math.max(width,height*16/9),undefined,'backdrop');
 }
+
+function Neighbor({item,side,width,height,offset,index,pageWidth,reduced}:{item:Content;side:-1|1;width:number;height:number;offset?:SharedValue<number>;index:number;pageWidth:number;reduced:boolean}){
+ const source=artworkSource(item,width,height);
+ const position=useAnimatedStyle(()=>{
+  const delta=reduced||!offset?0:Math.min(1,Math.max(-1,offset.value/pageWidth-index));
+  return {transform:[{perspective:1200},{translateX:side*(24+width*.045)+delta*10},{rotateY:`${side*8}deg`},{rotateZ:`${side*5}deg`},{scale:.9}]};
+ });
+ return <Animated.View testID={side<0?'for-you-previous-poster':'for-you-next-poster'} pointerEvents="none"
+  accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
+  style={[s.neighbor,{width,height},position]}>
+  {source&&<Image source={{uri:source}} resizeMode="cover" style={StyleSheet.absoluteFillObject}/>}
+  <LinearGradient colors={['rgba(8,9,11,.22)','rgba(8,9,11,.46)','rgba(8,9,11,.88)']} style={StyleSheet.absoluteFillObject}/>
+ </Animated.View>;
+}
+
+export function ForYouPage({item,index,height,pageWidth,offset,previous,next,busy,saved,onOpen,onReason,onSave,active=true,available=true,saveState='idle',update}:Props){
+ const posterRoot=useRef<View>(null);
+ const {fontScale,width}=useWindowDimensions(),reduced=useReducedMotion();
+ const cellWidth=pageWidth??width;
+ const statusHeight=update?(fontScale>1.3?92:56):0;
+ const stageHeight=height-statusHeight;
+ const flowing=fontScale>1.3||stageHeight<270;
+ const posterWidth=flowing
+  ?Math.min(width-40,350)
+  :Math.min(Math.max(180,Math.floor((stageHeight-24)*.73)),Math.min(500,width)-68,350);
+ const posterHeight=flowing
+  ?Math.max(144,Math.min(320,Math.round(stageHeight*.62)))
+  :Math.min(Math.round(posterWidth*1.5),Math.max(240,stageHeight-24));
+ const compact=posterWidth<262;
+ const uri=artworkSource(item,posterWidth,posterHeight);
+ const [loadedSource,setLoadedSource]=useState<string>(),[failedSource,setFailedSource]=useState<string>();
+ const lit=useSharedValue(active?1:0),artLight=useSharedValue(0),settled=useSharedValue(active?1:0);
+ const wasActive=useRef(false);
+ const ready=!!uri&&loadedSource===uri&&failedSource!==uri;
+
+ useEffect(()=>{
+  const target=Number(active);
+  if(reduced||!active&&!wasActive.current){lit.value=target;settled.value=reduced?1:target;}
+  else{lit.value=withTiming(target,{duration:450});settled.value=withTiming(target,{duration:350});}
+  wasActive.current=active;
+  return()=>{cancelAnimation(lit);cancelAnimation(settled);};
+ },[active,reduced,lit,settled]);
+ useEffect(()=>{
+  const target=active&&ready?1:0;
+  artLight.value=reduced||target===0&&artLight.value===0?target:withTiming(target,{duration:450});
+  return()=>cancelAnimation(artLight);
+ },[active,ready,reduced,artLight,uri]);
+
+ const spatial=useAnimatedStyle(()=>{
+  const delta=reduced||flowing||!offset?0:Math.min(1,Math.max(-1,offset.value/cellWidth-index));
+  const distance=Math.abs(delta);
+  return {transform:[{perspective:1200},{translateX:-delta*18},{rotateY:`${-delta*8}deg`},{scale:1-distance*.1-(reduced?0:(1-settled.value)*.012)}]};
+ });
+ const rim=useAnimatedStyle(()=>({
+  opacity:.22+lit.value*.42,
+  borderTopColor:interpolateColor(lit.value,[0,1],['#89949D','#F4F3DF']),
+  borderBottomColor:interpolateColor(lit.value,[0,1],['#829067',v.colors.accent]),
+ }));
+ const glow=useAnimatedStyle(()=>({opacity:.1+lit.value*.39}));
+ const ambient=useAnimatedStyle(()=>({opacity:artLight.value*.26}));
+ const minutes=item.content_type==='tv'?item.episode_runtime_minutes:item.runtime_minutes;
+ const genres=uniqueGenres(item.genres??[]).slice(0,2).map(genreLabel);
+ const facts=[item.release_year,minutes?`${minutes} min${item.content_type==='tv'?'/ep.':''}`:null,...(genres.length?genres:[item.content_type==='tv'?'Serie TV':'Film'])].filter(Boolean).join(' · ');
+ const actions=[
+  {label:saved?`Salvato: ${item.title}`:`Salva ${item.title}`,onPress:()=>onSave(posterRoot),disabled:busy||saved||!available,primary:true,icon:<VaultSeal state={saved?'saved':saveState} color={v.colors.onAccent} confirmedColor={v.colors.onAccent}/>},
+  {label:`Dettagli di ${item.title}`,onPress:()=>onOpen(posterRoot),icon:<Info size={21} color={v.colors.text} strokeWidth={v.icon.stroke}/>},
+  {label:`Perché per me: ${item.title}`,onPress:onReason,disabled:!available,icon:<Lightbulb size={21} color={v.colors.text} strokeWidth={v.icon.stroke}/>},
+ ];
+
+ return <View testID={`for-you-page-${item.id}`} accessibilityElementsHidden={!active}
+  importantForAccessibility={active?'auto':'no-hide-descendants'} aria-hidden={!active}
+  style={{minHeight:height}}>
+ <View style={[s.stage,{minHeight:stageHeight}]}>
+  {previous&&!flowing&&<Neighbor item={previous} side={-1} width={posterWidth} height={posterHeight} offset={offset} index={index} pageWidth={cellWidth} reduced={reduced}/>}
+  {next&&!flowing&&<Neighbor item={next} side={1} width={posterWidth} height={posterHeight} offset={offset} index={index} pageWidth={cellWidth} reduced={reduced}/>}
+  <Animated.View testID="for-you-spatial" style={[{width:posterWidth},spatial]}>
+   {ready&&<Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={[s.ambient,ambient]}>
+    <Image source={{uri}} resizeMode="cover" blurRadius={20} style={StyleSheet.absoluteFillObject}/>
+   </Animated.View>}
+   <Animated.View testID="for-you-poster-glow" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={[posterLight.halo,glow]}/>
+   <View ref={posterRoot} collapsable={false} style={[s.card,!flowing&&{minHeight:posterHeight}]}>
+    <View testID="for-you-artwork" pointerEvents="none" style={flowing?{height:posterHeight}:StyleSheet.absoluteFillObject}>
+     {uri&&failedSource!==uri
+      ?<ImageBackground accessibilityLabel={`Poster di ${item.title}`} source={{uri}} resizeMode={item.image_url?'contain':'cover'} onLoad={()=>setLoadedSource(uri)} onError={()=>setFailedSource(uri)} style={s.image}/>
+      :<LinearGradient colors={v.atmosphere.colors} style={s.placeholder}><Text style={s.meta}>Locandina non disponibile</Text></LinearGradient>}
+    </View>
+    <Pressable accessible={false} focusable={false} tabIndex={-1} disabled={!active} onPress={()=>onOpen(posterRoot)}
+     style={flowing?{position:'absolute',top:0,left:0,right:0,height:posterHeight}:StyleSheet.absoluteFillObject}/>
+    <View pointerEvents="box-none" style={[s.copy,compact&&s.compactCopy,flowing&&s.flowCopy]}>
+     {!flowing&&<LinearGradient pointerEvents="none" colors={v.posterShade.colors} locations={v.posterShade.locations} style={s.shade}/>}
+     <Text accessibilityRole="header" style={[s.title,compact&&s.compactTitle,flowing&&s.flowTitle]}>{item.title}</Text>
+     <Text style={s.meta}>{facts}</Text>
+     <View style={s.actions}>
+      {actions.map(action=><MotionPressable key={action.label} accessibilityRole="button" accessibilityLabel={action.label}
+       accessibilityState={{disabled:!!action.disabled||!active,busy:!!action.primary&&busy}} disabled={action.disabled||!active}
+       onPress={action.onPress} pressScale={.94} pressDuration={180}
+       style={[s.action,action.primary&&s.primary,action.disabled&&s.disabled]}>{action.icon}</MotionPressable>)}
+     </View>
+    </View>
+   </View>
+   <Animated.View testID="for-you-poster-rim" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={[posterLight.rim,rim]}/>
+  </Animated.View>
+ </View>
+ {update&&<View accessibilityLiveRegion="polite" style={[s.statusWrap,{minHeight:statusHeight}]}>
+  {active&&<MotionPressable testID="for-you-refresh-notice" accessibilityRole="button"
+   accessibilityLabel={available?'Nuove proposte disponibili. Mostra aggiornate':'Titolo fuori dalla nuova selezione. Mostra aggiornate'}
+   onPress={update.onPress} style={s.status} contentStyle={s.statusContent}>
+   <Sparkles size={20} color={v.colors.accent} strokeWidth={1.7}/>
+   <Text style={s.statusLabel}>{available?'Nuove proposte disponibili':'Fuori dalla nuova selezione'}</Text>
+   <ChevronRight size={17} color={v.colors.text} strokeWidth={v.icon.stroke}/>
+  </MotionPressable>}
+ </View>}
+ </View>;
+}
+
+export function ForYouProgress({index,total}:{index:number;total:number}){
+ const reduced=useReducedMotion(),progress=useSharedValue(index/Math.max(1,total-1));
+ useEffect(()=>{
+  const ratio=index/Math.max(1,total-1);
+  progress.value=reduced?ratio:withTiming(ratio,{duration:250});
+  return()=>cancelAnimation(progress);
+ },[index,total,reduced,progress]);
+ const slide=useAnimatedStyle(()=>({transform:[{translateX:progress.value*50}]}));
+ return <View testID="for-you-progress" accessible accessibilityRole="progressbar"
+  accessibilityLabel={`Proposta ${index+1} di ${total}`} accessibilityValue={{min:1,max:total,now:index+1}}
+  style={s.progressArea}>
+  <View style={s.track}><Animated.View pointerEvents="none" style={[s.thumb,slide]}/></View>
+ </View>;
+}
+
+const s=StyleSheet.create({
+ stage:{paddingVertical:12,alignItems:'center',justifyContent:'center'},
+ card:{borderRadius:posterRadius,overflow:'hidden',backgroundColor:v.colors.surface,justifyContent:'flex-end'},
+ image:{flex:1},
+ placeholder:{flex:1,alignItems:'center',justifyContent:'center',paddingHorizontal:16},
+ ambient:{position:'absolute',top:12,bottom:10,left:-14,right:-14,borderRadius:32,overflow:'hidden'},
+ neighbor:{position:'absolute',alignSelf:'center',overflow:'hidden',borderRadius:posterRadius,borderWidth:1,borderColor:'#394047',backgroundColor:v.colors.raised},
+ copy:{padding:17,gap:5},
+ compactCopy:{padding:12},
+ flowCopy:{backgroundColor:v.colors.surface},
+ shade:{position:'absolute',top:-70,left:0,right:0,bottom:0},
+ title:{fontFamily:v.font,fontSize:30,lineHeight:34,fontWeight:'700',color:v.colors.text},
+ compactTitle:{fontSize:24,lineHeight:28},
+ flowTitle:{fontSize:21,lineHeight:25},
+ meta:{fontFamily:v.font,fontSize:13,lineHeight:18,color:'#D4D7DC'},
+ actions:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8,marginTop:5},
+ action:{width:48,height:48,borderRadius:24,borderWidth:1,borderColor:'#45484C',backgroundColor:'#23262A',justifyContent:'center'},
+ primary:{backgroundColor:v.colors.accent,borderColor:v.colors.accent},
+ disabled:{opacity:.55},
+ progressArea:{height:25,alignItems:'center',justifyContent:'center'},
+ track:{width:70,height:4,borderRadius:2,backgroundColor:'#30343B'},
+ thumb:{width:20,height:4,borderRadius:2,backgroundColor:v.colors.accent},
+ statusWrap:{paddingHorizontal:16,paddingTop:2,paddingBottom:8,justifyContent:'center'},
+ status:{minHeight:46,justifyContent:'center',borderRadius:23,borderWidth:1,borderColor:'#414937',backgroundColor:v.colors.surface},
+ statusContent:{justifyContent:'flex-start',paddingHorizontal:13,paddingVertical:8,gap:9},
+ statusLabel:{fontFamily:v.font,fontSize:13,lineHeight:19,fontWeight:'700',color:v.colors.text,flex:1},
+});

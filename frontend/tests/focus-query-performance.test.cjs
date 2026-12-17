@@ -31,3 +31,19 @@ test('focus activation respects account keys and invalidation without extending 
  assert.equal(observer.getCurrentResult().data.owner,'B');assert.equal(calls,3);
  unsubscribe();client.clear();
 });
+
+test('warm Per te visits skip the loader but writes, other categories and explicit refresh still load',async()=>{
+ const client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
+ const calls=[];
+ const options=(category,enabled)=>({queryKey:['for-you','A',category],enabled,staleTime:10_000,queryFn:async()=>{calls.push(category);return {category};}});
+ const observer=new QueryObserver(client,options('movie',true)),unsubscribe=observer.subscribe(()=>{});
+ try{
+  await tick();assert.deepEqual(calls,['movie']);
+  observer.setOptions(options('movie',false));observer.setOptions(options('movie',true));await tick();
+  assert.deepEqual(calls,['movie']);
+  await observer.refetch();
+  await client.invalidateQueries({queryKey:['for-you','A','movie']});
+  observer.setOptions(options('tv',true));await tick();
+  assert.deepEqual(calls,['movie','movie','movie','tv']);
+ }finally{unsubscribe();client.clear();}
+});

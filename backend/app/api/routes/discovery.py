@@ -12,7 +12,7 @@ from app.discovery.timing import span,timings
 from time import perf_counter
 from app.discovery.ai import converse,redact,model_configuration
 from app.discovery.catalog import vocabulary,catalog_cards
-from app.discovery.contracts import DiscoveryIntent,DurablePreferences,IntentUpdate,ChatRequest
+from app.discovery.contracts import DiscoveryIntent,DurablePreferences,IntentUpdate,SearchReset,ChatRequest,ChatOperation
 
 router=APIRouter(prefix='/discovery',tags=['discovery'])
 _terms_diagnostics_left=50
@@ -58,7 +58,7 @@ async def configuration(db,user_id,remaining=None):
 
 
 @router.get('/bootstrap')
-async def bootstrap(user_id:UUID=Depends(verified_user_id),db:AsyncSession=Depends(get_db)):
+async def bootstrap(user_id:UUID=Depends(verified_user_id),db:AsyncSession=Depends(get_db),include_session:bool=True):
     from app.discovery.feed_page import page as fast_page
     if not await store.schema_ready(db):
         return {'config':await configuration(db,user_id),'state':None,'page':None}
@@ -69,10 +69,11 @@ async def bootstrap(user_id:UUID=Depends(verified_user_id),db:AsyncSession=Depen
         await store.state(db,user_id)
         state,page,remaining=await fast_page(db,user_id,None,bootstrap=True,commit=False)
     config=await configuration(db,user_id,remaining)
-    from app.discovery.guided import current_public
-    session=await current_public(db,user_id,state['feed_revision']) if config['guided_ready'] else None
+    from app.discovery.guided import current_public,current_reference
+    session=await current_public(db,user_id,state['feed_revision']) if include_session and config['guided_ready'] else None
+    reference=await current_reference(db,user_id,state['feed_revision']) if not include_session and config['guided_ready'] else None
     await db.commit()
-    return {'config':config,'state':state,'page':page,'guided_session':session}
+    return {'config':config,'state':state,'page':page,'guided_session':session,'session_reference':reference}
 
 
 @router.get('/state')
@@ -103,10 +104,28 @@ async def intent(payload:IntentUpdate,user:Profile=Depends(current_user),db:Asyn
 
 
 @router.post('/reset')
-async def reset(payload:IntentUpdate,user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db)):
+async def reset(payload:SearchReset,user:Profile=Depends(current_user),db:AsyncSession=Depends(get_db)):
     previous=await store.state(db,user.id)
     if payload.version!=previous['version']: raise HTTPException(409,detail={'code':'stale_discovery'})
-    updated=await store.update(db,user.id,previous,DiscoveryIntent(category=payload.intent.category,platform_ids=(await store.preferences(db,user.id)).platform_ids).model_dump(mode='json'),[*previous['conversation'],{'role':'assistant','content':'Nuova ricerca basata sui tuoi gusti. Le ricerche precedenti restano nella conversazione.'}],reset=True)
+    if payload.start_with_criteria:
+        # The entry action explicitly promises a Match based on this search alone.
+        personalization = 'current_search' if payload.intent.personalization == 'explore' else payload.intent.personalization
+        requested = payload.intent.model_copy(update={
+            'override_blocked_genres': [], 'excluded_content_ids': [], 'rejected_proposal_ids': [],
+            'platform_required': bool(payload.intent.platform_ids), 'personalization': personalization,
+        })
+        prefs = await store.preferences(db,user.id)
+        from app.discovery.genres import genre_keys
+        if any(genre_keys(genre)&genre_keys(blocked) for genre in requested.genres for blocked in prefs.blocked_genres):
+            raise HTTPException(409,detail={'code':'permanent_exclusion_conflict'})
+        message = ('Nuova ricerca senza usare i tuoi gusti. Le esclusioni del Profilo restano attive.'
+                   if requested.personalization == 'current_search' else 'Nuova ricerca per stasera.')
+    else:
+        requested = DiscoveryIntent(category=payload.intent.category,platform_ids=(await store.preferences(db,user.id)).platform_ids)
+        message = 'Nuova ricerca basata sui tuoi gusti. Le ricerche precedenti restano nella conversazione.'
+    updated=await store.update(db,user.id,previous,requested.model_dump(mode='json'),
+        [*previous['conversation'],{'role':'assistant','content':message,**({'search_start':True} if payload.start_with_criteria else {})}],
+        reset=True,clear_match_rejections=True)
     await db.commit();return store.public_state(updated)
 
 
@@ -164,9 +183,13 @@ def explicit_filter_replacement(message,previous,vocab):
     """Bounded unambiguous grammar; unsupported phrasing still goes to the model."""
     import re
     match=re.fullmatch(r"(?:solo|soltanto)\s+(?:(film|serie(?: tv)?)\s+)?(animazione|animation)\s+(?:sotto|entro|meno di)\s+(\d+)\s*(?:minuti|min)\s*[,;]?\s*(?:unico filtro|e basta|nient'altro)[.!]?",message.strip(),re.I)
-    if not match:return None
-    minutes=int(match[3])
-    if not 5<=minutes<=360:return None
+    minutes=None
+    if match:
+        minutes=int(match[3])
+        if not 5<=minutes<=360:return None
+    else:
+        match=re.fullmatch(r"(?:solo|soltanto)\s+(?:(film|serie(?: tv)?)\s+)?(animazione|animation)\s*[,;]?\s*(?:togli|rimuovi|elimina)\s+(?:tutti\s+)?(?:gli\s+)?altri filtri[.!]?",message.strip(),re.I)
+        if not match:return None
     from app.discovery.genres import matching_name
     genre=matching_name(match[2],vocab['genres'])
     if not genre:return None
@@ -190,6 +213,12 @@ async def chat(payload:ChatRequest,user:Profile=Depends(current_user),db:AsyncSe
         return await _chat_impl(payload,owner,db,lease,previous,include_feed=include_feed)
     except BaseException as error:
         await db.rollback()
+        detail=error.detail if isinstance(error,HTTPException) else None
+        code=detail.get('code') if isinstance(detail,dict) else None
+        if code in ('unknown_card_context','invalid_catalog_filters','conflicting_catalog_filters','conflicting_genres'):
+            import logging
+            from app.discovery.timing import request_identity
+            logging.getLogger('uvicorn.error').info('GAAS_CHAT_REJECTED request=%s code=%s',request_identity.get(),code)
         if lease and lease.response is None:
             import asyncio,logging
             try:await asyncio.shield(chat_ops.failed(db.bind,lease,error))
@@ -218,42 +247,55 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None,*,include_feed=Fa
     if lease is None:
         acquired=await db.scalar(text('SELECT pg_try_advisory_xact_lock(hashtextextended(:user,731))'),{'user':str(owner)})
         if not acquired:raise HTTPException(409,detail={'code':'chat_busy','message':'Una richiesta AI è già in corso per questo account. Nessun reinvio automatico.'})
+    import re
+    from app.discovery.chat_focus import (applied_search_summary,exception_reply,explicit_search,
+        explicit_duration_refinement,explicit_genre_refinement,plan,unsupported_genre_change)
+    prefs=await store.preferences(db,owner);vocab=await vocabulary(db)
+    exception_operation,granted=exception_reply(payload.message,previous,prefs)
     selected=None;proposed=[]
-    independent=payload.focus=='independent' or bool(__import__('re').match(r'^nuova ricerca\b',payload.message.strip(),__import__('re').I))
-    ids=[] if independent else list(dict.fromkeys([*payload.proposed_content_ids,*([payload.selected_content_id] if payload.selected_content_id else [])]))
+    new_search=bool(re.match(r'^nuova ricerca\b',payload.message.strip(),re.I))
+    independent=payload.focus=='independent' or new_search
+    changed_direction=bool(re.match(r'^(?:(?:vorrei )?cambiare direzione|cambio direzione|(?:voglio )?camb(?:ia|iamo|iare) genere)\b',payload.message.strip(),re.I))
+    title_scope=payload.focus=='title' and not changed_direction and not independent
+    ids=[] if independent or changed_direction or exception_operation else list(dict.fromkeys([*payload.proposed_content_ids,*([payload.selected_content_id] if payload.selected_content_id else [])]))
     # Context IDs must belong to this user's current candidate snapshot/seen cards.
     permitted=set(previous['candidate_ids'])|set(previous['seen_ids'])
     if any(value not in permitted for value in ids):raise HTTPException(422,detail={'code':'unknown_card_context'})
     for _,card in await catalog_cards(db,ids):
         if str(payload.selected_content_id)==card['id']:selected=card_context(card)
         elif len(proposed)<5:proposed.append({'id':card['id'],'title':card['title']})
-    prefs=await store.preferences(db,owner);vocab=await vocabulary(db)
     from app.discovery.search import initial_context,execute_lookup
     import asyncio
-    from app.discovery.chat_focus import explicit_search,explicit_duration_refinement,plan
+    history_start=next((i for i in range(len(previous['conversation'])-1,-1,-1) if previous['conversation'][i].get('search_start')),0)
+    search_conversation=previous['conversation'][history_start:]
     model_intent=DiscoveryIntent(category=previous['intent']['category']).model_dump(mode='json') if independent else previous['intent']
     replacement=explicit_filter_replacement(payload.message,model_intent,vocab) or explicit_search(payload.message,model_intent,vocab)
     refinement=explicit_duration_refinement(payload.message,model_intent) if not independent and selected is None else None
+    genre_refinement=explicit_genre_refinement(payload.message,model_intent,vocab) if selected is None and not title_scope and not payload.resolve_focus_request_id else None
     from app.discovery.catalog_filters import chat_filter_operation
-    filter_operation=chat_filter_operation(payload.message,previous['intent'],prefs)
+    # A range mentioned in a question about an attached title is not itself
+    # permission to change the search. Let the contextual interpreter decide.
+    filter_source=model_intent if new_search else previous['intent']
+    filter_operation=chat_filter_operation(payload.message,filter_source,prefs,genres=vocab['genres']) if selected is None and not exception_operation else None
     focus_operation,focus_question=plan(payload,previous,selected,vocab)
     pending_proposal=any(m.get('preference_proposal') and not m.get('proposal_status') for m in previous['conversation'])
-    import re
     decline=pending_proposal and re.fullmatch(r"(?:rifiuto|annulla) (?:questa|la) proposta[.!]?",payload.message.strip(),re.I)
-    if filter_operation:
+    if exception_operation:
+        operation=exception_operation;usage={'provider':'rules','model':'genre-exception-v1','input_tokens':0,'output_tokens':0};retrieval={}
+    elif filter_operation:
         operation=filter_operation;usage={'provider':'rules','model':'catalog-filters-v1','input_tokens':0,'output_tokens':0};retrieval={}
     elif focus_operation:
         operation=focus_operation;usage={'provider':'rules','model':'focus-v1','input_tokens':0,'output_tokens':0};retrieval={}
     elif decline:
-        from app.discovery.contracts import ChatOperation
         operation=ChatOperation(operation='decline_preference',assistant_message='Proposta annullata. I tuoi gusti e la ricerca restano invariati.')
         usage={'provider':'rules','model':'explicit-consent-v1','input_tokens':0,'output_tokens':0};retrieval={}
     elif refinement:
-        from app.discovery.contracts import ChatOperation
         operation=ChatOperation(operation='update_intent',assistant_message='Mantengo la ricerca e aggiorno soltanto la durata.',intent=refinement)
         usage={'provider':'rules','model':'explicit-duration-v1','input_tokens':0,'output_tokens':0};retrieval={}
+    elif genre_refinement:
+        operation=ChatOperation(operation='update_intent',assistant_message='Cambio genere e mantengo gli altri criteri della ricerca.',intent=genre_refinement)
+        usage={'provider':'rules','model':'explicit-genre-v1','input_tokens':0,'output_tokens':0};retrieval={}
     elif replacement:
-        from app.discovery.contracts import ChatOperation
         operation=ChatOperation(operation='update_intent',assistant_message='Cerco con questi soli criteri.',intent=replacement)
         usage={'provider':'rules','model':'explicit-filter-v1','input_tokens':0,'output_tokens':0}
         retrieval={}
@@ -261,20 +303,20 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None,*,include_feed=Fa
         try:
             async with asyncio.timeout(35):
                 retrieval=await initial_context(db,payload.message,model_intent,owner,vocab)
-                retrieval['focus']='independent' if independent else payload.focus or 'auto'
-                saved_refs=[] if independent else next((m.get('catalog_references') for m in reversed(previous['conversation']) if m.get('catalog_references')),[])
+                retrieval['focus']='independent' if independent or changed_direction else payload.focus or 'auto'
+                saved_refs=[] if independent else next((m.get('catalog_references') for m in reversed(search_conversation) if m.get('catalog_references')),[])
                 retrieval['previous_references']=saved_refs
                 record=timings.get()
                 if record is not None:record['prepare']=(perf_counter()-preparation_started)*1000
                 if lease:await chat_ops.before_model(db,lease)
-                operation,usage=await converse(payload.message,[] if independent else previous['conversation'],model_intent,prefs.model_dump(mode='json'),vocab,selected,proposed,retrieval)
+                operation,usage=await converse(payload.message,[] if independent else search_conversation,model_intent,prefs.model_dump(mode='json'),vocab,selected,proposed,retrieval)
                 if operation.operation=='lookup':
                     if operation.lookup.action=='candidates' and not operation.lookup.intent:
                         operation.lookup.intent=operation.intent or DiscoveryIntent.model_validate(previous['intent'])
                     if operation.lookup.intent:await validate_generated_terms(db,operation.lookup.intent)
                     retrieval=await execute_lookup(db,operation.lookup,owner,before_external=db.rollback) if lease else await execute_lookup(db,operation.lookup,owner)
                     if lease:await chat_ops.before_model(db,lease)
-                    retrieval['focus']='independent' if independent else payload.focus or 'auto'
+                    retrieval['focus']='independent' if independent or changed_direction else payload.focus or 'auto'
                     operation,second_usage=await converse(payload.message,[] if independent else previous['conversation'],model_intent,prefs.model_dump(mode='json'),vocab,selected,proposed,retrieval,False)
                     usage={'provider':usage['provider'],'model':usage['model'],'steps':2,'input_tokens':(usage.get('input_tokens') or 0)+(second_usage.get('input_tokens') or 0),'output_tokens':(usage.get('output_tokens') or 0)+(second_usage.get('output_tokens') or 0)}
         except TimeoutError:raise HTTPException(504,detail={'code':'ai_timeout'}) from None
@@ -285,28 +327,40 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None,*,include_feed=Fa
     if operation.preference_proposal:await validate_generated_terms(db,operation.preference_proposal,retained=prefs)
     next_intent=operation.intent.model_dump(mode='json') if operation.operation=='update_intent' else previous['intent']
     parsed=DiscoveryIntent.model_validate(next_intent)
-    import re
     refs=retrieval.get('references') or []
     if operation.operation=='update_intent' and len(refs)==1 and re.search(r'(?i)pi[uù] breve|pi[uù] corto|meno lungo',payload.message):
         duration=refs[0].get('runtime_minutes') if parsed.category=='movie' else refs[0].get('episode_runtime_minutes')
         if isinstance(duration,int) and duration>5:parsed.max_minutes=min(parsed.max_minutes or 360,duration-1)
     previous_intent=DiscoveryIntent.model_validate(previous['intent'])
-    await validate_generated_terms(db,parsed)
-    # A model cannot grant itself permission to bypass a durable explicit exclusion.
-    import re
-    pending=next((m.get('constraint_conflict') for m in reversed(previous['conversation']) if m.get('role')=='assistant'),None)
-    consent=bool(pending and re.search(r"(?i)^(s[iì]|confermo|va bene|ok)\b",payload.message.strip()))
+    if operation.operation=='update_intent':
+        if previous_intent.personalization=='current_search' and not new_search:
+            parsed.personalization='current_search'
+        elif parsed.personalization=='current_search':
+            parsed.personalization='usual' if new_search else previous_intent.personalization
+        parsed.override_blocked_genres=[]
+        await validate_generated_terms(db,parsed,retained=previous_intent)
+        reference_genres=refs[0].get('genres',[]) if len(refs)==1 else []
+        if usage.get('provider')!='rules' and not selected and not title_scope and unsupported_genre_change(
+            payload.message,DiscoveryIntent.model_validate(model_intent),parsed,vocab,reference_genres
+        ):
+            operation=ChatOperation(operation='clarify',assistant_message='Quale genere vuoi cercare? Tengo i criteri attuali finché non me lo confermi.')
+            parsed=previous_intent.model_copy(deep=True)
+            refs=[]
     from app.discovery.genres import genre_keys,genre_id
-    same_search=(not independent or filter_operation is not None) and replacement is None and parsed.category==previous_intent.category and {genre_id(g) for g in parsed.genres}=={genre_id(g) for g in previous_intent.genres}
+    same_genres={genre_id(g) for g in parsed.genres}=={genre_id(g) for g in previous_intent.genres}
+    same_direction=parsed.category==previous_intent.category and same_genres
+    same_search=(not independent or (filter_operation is not None and not new_search)) and replacement is None and same_direction
+    changed_chat_genre=(operation.operation=='update_intent' and bool(parsed.genres) and not same_genres
+                        and selected is None and not title_scope and not payload.resolve_focus_request_id)
     inherited=previous_intent.override_blocked_genres if same_search else []
-    granted=[g for g in (pending if consent else []) if any(genre_keys(g)&genre_keys(requested) for requested in parsed.genres)]
     parsed.override_blocked_genres=list(dict.fromkeys([*inherited,*granted]))
     conflict={b for b in prefs.blocked_genres if any(genre_keys(g)&genre_keys(b) for g in parsed.genres) and not any(genre_keys(o)&genre_keys(b) for o in parsed.override_blocked_genres)} if operation.operation=='update_intent' else set()
     changed=operation.operation=='more' or (operation.operation=='update_intent' and parsed!=previous_intent)
-    next_intent=parsed.model_dump(mode='json')
+    next_intent=parsed.model_dump(mode='json') if operation.operation=='update_intent' else previous['intent']
     assistant=operation.assistant_message
-    if changed:
-        import re
+    if operation.operation=='update_intent' and (changed or parsed.genres):
+        assistant=applied_search_summary(store.catalog_preferences(parsed,prefs))
+    elif changed:
         if re.search(r'(?i)(ho (aggiornat|salvat|modificat|filtrat|impostat)|proposte.{0,20}aggiornat|ecco.{0,30}(altre|nuove|proposte))',assistant):
             assistant=' '.join(re.findall(r'[^.!?]*\?',assistant)).strip() or 'Ho raccolto i criteri; le proposte appariranno dopo il caricamento del Feed.'
     history=[dict(entry,proposal_status='superseded') if operation.preference_proposal and entry.get('preference_proposal') and not entry.get('proposal_status') else dict(entry) for entry in previous['conversation']]
@@ -317,11 +371,15 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None,*,include_feed=Fa
     if focus_question:assistant_entry['focus_question']=focus_question
     if conflict:
         changed=False;next_intent=previous['intent']
-        assistant_entry={'role':'assistant','content':'Hai escluso sempre '+', '.join(sorted(conflict))+'. Vuoi fare un’eccezione soltanto per questa ricerca?','constraint_conflict':sorted(conflict)}
-        assistant=assistant_entry['content']
-    if operation.operation=='clarify' and operation.exception_genres:
-        proposed=[b for b in prefs.blocked_genres if any(genre_keys(b)&genre_keys(g) for g in operation.exception_genres)]
-        if proposed:assistant_entry['constraint_conflict']=proposed
+        from app.discovery.genres import genre_label
+        genres=sorted(conflict)
+        assistant='Hai escluso '+', '.join(genre_label(g) for g in genres)+'. Vuoi fare un’eccezione solo per questa ricerca?'
+        operation=ChatOperation(operation='clarify',assistant_message=assistant)
+        assistant_entry.update(content=assistant,constraint_conflict=genres,
+            genre_exception={'genres':genres,'version':previous['version']+1,'intent':parsed.model_dump(mode='json')})
+    elif operation.operation=='clarify' and operation.exception_genres:
+        assistant='Dimmi quale genere cerchi e con quali criteri. Prima di applicare un’eccezione ti chiederò conferma.'
+        assistant_entry['content']=assistant
     if refs:assistant_entry['catalog_references']=refs[:6]
     if operation.preference_proposal:assistant_entry['preference_proposal']=operation.preference_proposal.model_dump(mode='json')
     conversation=[*history,{'id':operation_id+':user','operation_id':operation_id,'role':'user','content':redact(payload.message)},assistant_entry]
@@ -331,7 +389,7 @@ async def _chat_impl(payload,owner,db,lease=None,previous=None,*,include_feed=Fa
     if bundled:
         with span('chat_user_lock'):await db.execute(text('SELECT id FROM profiles WHERE id=:user FOR UPDATE'),{'user':owner})
     with span('chat_intent'):
-        updated=await store.update(db,owner,previous,next_intent,conversation,recompute=changed,reset=operation.operation=='more',skip_seen=operation.operation=='more')
+        updated=await store.update(db,owner,previous,next_intent,conversation,recompute=changed,reset=operation.operation=='more',skip_seen=operation.operation=='more',prioritize_current_search=changed_chat_genre and changed)
     response={'state':store.public_state(updated),'operation':operation.operation,'preference_proposal':operation.preference_proposal.model_dump(mode='json') if operation.preference_proposal else None,
       'usage':usage,'feed_updated':changed,'assistant_message':assistant,'request_id':operation_id,'focus_question':focus_question}
     if bundled:

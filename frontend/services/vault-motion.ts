@@ -1,7 +1,7 @@
 import type {Content} from '@/types/content';
 export type VaultRect={x:number;y:number;width:number;height:number};
-export const vaultIdentity=(item:Pick<Content,'id'|'content_type'>)=>`${item.content_type}:${item.id}`;
-export const vaultStatus=(item:Content)=>!item.watched?'Da guardare':item.decision_kind==='watched_liked'?'Apprezzato':item.decision_kind==='watched_disliked'?'Non apprezzato':'Guardato · senza giudizio';
+export const vaultIdentity=(item:Pick<Content,'id'|'content_type'|'match_session_id'>)=>item.match_session_id??`${item.content_type}:${item.id}`;
+export const vaultStatus=(item:Content)=>item.match_session_id?(item.match_chosen?'Scelto':'Proposto'):!item.watched?'Da guardare':item.decision_kind==='watched_liked'?'Apprezzato':item.decision_kind==='watched_disliked'?'Non apprezzato':'Guardato · senza giudizio';
 export const vaultSpring={stiffness:220,damping:24,mass:.85};
 export const vaultSheetSpring={stiffness:240,damping:26,mass:.85};
 export function visibleVaultRect(rect:VaultRect,viewport:VaultRect){return rect.width>0&&rect.height>0&&rect.y+rect.height>viewport.y&&rect.y<viewport.y+viewport.height&&rect.x+rect.width>viewport.x&&rect.x<viewport.x+viewport.width;}

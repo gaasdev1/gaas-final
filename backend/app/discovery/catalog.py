@@ -16,7 +16,7 @@ CATALOG_SELECT="""SELECT c.*,"""+RUNTIME_PROJECTION+""",
       COALESCE((SELECT jsonb_agg(g.name ORDER BY g.name) FROM content_genres cg JOIN genres g ON g.id=cg.genre_id WHERE cg.content_id=c.id),'[]'::jsonb) genre_names,
       COALESCE((SELECT jsonb_agg(t.name ORDER BY t.name) FROM content_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.content_id=c.id),'[]'::jsonb) tag_names,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('provider_id',p.id::text,'name',p.name,'catalog_id',p.tmdb_id,'region',cp.region_code,'mode',cp.availability_type,
-        'url',cp.url,'checked_at',cp.checked_at,'source',cp.data_source)) FROM content_providers cp JOIN providers p ON p.id=cp.provider_id WHERE cp.content_id=c.id),'[]'::jsonb) saved_offers
+        'url',cp.url,'checked_at',cp.checked_at,'source',cp.data_source,'logo_url',p.logo_url)) FROM content_providers cp JOIN providers p ON p.id=cp.provider_id WHERE cp.content_id=c.id),'[]'::jsonb) saved_offers
       FROM content c LEFT JOIN movie_details m ON m.content_id=c.id LEFT JOIN series_details s ON s.content_id=c.id
 """
 
@@ -76,6 +76,26 @@ def current_offers(offers,settings,now):
     return result
 
 
+def availability_presentation(saved_offers, settings, now):
+    current = current_offers(saved_offers, settings, now)
+    recognized_modes = {'flatrate', 'free', 'ads', 'rent', 'buy'}
+    relevant_dates = [
+        offer['checked_at'] for offer in saved_offers
+        if offer['source'] == 'tmdb/justwatch' and offer['region'] == settings.discovery_region
+        and offer['mode'] in recognized_modes and offer['checked_at']
+        and datetime.fromisoformat(offer['checked_at']) <= now
+    ]
+    latest = max(relevant_dates, key=datetime.fromisoformat, default=None)
+    has_current = any(offer['mode'] in recognized_modes for offer in current)
+    return {
+        'availability': current,
+        'availability_status': 'verified' if has_current else 'stale' if latest else 'unknown',
+        'availability_region': settings.discovery_region,
+        'availability_max_age_days': settings.discovery_availability_max_days,
+        'availability_checked_at': latest,
+    }
+
+
 def audience_rating(row):
     value=row.get('average_rating')
     if row.get('source')!='tmdb' or not (row.get('rating_count') or 0)>0 or value is None:return None
@@ -132,10 +152,10 @@ def _serialize_rows(rows):
         content.release_year=row['release_date'].year if row['release_date'] else None
         content.external_url=row['official_url'] or row['preview_url'];content.language=row['original_language']
         card=ContentOut.model_validate(content).model_dump(mode='json')
-        offers=current_offers(row['saved_offers'],settings,now)
+        availability=availability_presentation(row['saved_offers'],settings,now)
         card.update(runtime_minutes=row['runtime_minutes'],episode_runtime_minutes=row['episode_runtime_minutes'],is_adult=row['is_adult'],
           release_date=row['release_date'].isoformat() if row['release_date'] else None,language=row['original_language'],country=row['country_code'],
-          series_status=row['status'],availability=offers,availability_status='verified' if offers else 'unknown',
+          series_status=row['status'],**availability,
           catalog_updated_at=row['updated_at'].isoformat() if isinstance(row.get('updated_at'),datetime) else row.get('updated_at'),
           audience_rating=audience_rating(row),audience_rating_source='TMDB' if audience_rating(row) is not None else None,
           compatibility_score=None,confidence_score=None,community_signal=None,ai_reason=None)
@@ -151,13 +171,13 @@ async def vocabulary(db):
     genre_rows=(await db.execute(text("SELECT g.name,array_agg(DISTINCT c.type) types FROM genres g JOIN content_genres cg ON cg.genre_id=g.id JOIN content c ON c.id=cg.content_id WHERE c.type IN ('movie','tv','series') GROUP BY g.name ORDER BY g.name"))).mappings().all()
     genres=[row['name'] for row in genre_rows]
     settings=get_settings()
-    platforms = (await db.execute(text('''SELECT p.id,p.name,p.tmdb_id,
+    platforms = (await db.execute(text('''SELECT p.id,p.name,p.tmdb_id,p.logo_url,
       count(cp.content_id) verified_offer_count,
       array_remove(array_agg(DISTINCT cp.availability_type),NULL) verified_modes
       FROM providers p LEFT JOIN content_providers cp ON cp.provider_id=p.id
         AND cp.region_code=:region AND cp.data_source='tmdb/justwatch'
         AND cp.checked_at<=now() AND cp.checked_at>=now()-:age*interval '1 day'
-      GROUP BY p.id,p.name,p.tmdb_id ORDER BY p.name'''),
+      GROUP BY p.id,p.name,p.tmdb_id,p.logo_url ORDER BY p.name'''),
       {'region':settings.discovery_region,'age':settings.discovery_availability_max_days})).mappings().all()
     from app.config.platforms import platform_metadata
     from app.discovery.genres import genre_options

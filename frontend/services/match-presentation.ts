@@ -17,3 +17,26 @@ export async function completeMatchPresentation(storage:Storage,key:string){
 export function canPresentMatch(session:GuidedSession|undefined,revision:number|undefined){
  return resultAvailable(session,revision)&&session?.status==='READY'&&session.result_kind!=='exploratory'&&!session.chosen_content_id;
 }
+
+export function matchTitles(session: GuidedSession) {
+ return session.final_items.map(item => item.id).sort().join(',');
+}
+
+export function matchBeforeSwipe(session: GuidedSession): string | undefined {
+ if(session.status!=='VALIDATING')return matchTitles(session);
+ return session.persisted_status==='READY'&&session.proposal_key?session.proposal_key:undefined;
+}
+
+export type MatchInteraction = {scope: number; previousTitles: string};
+type MatchReceipt = {interaction_saved?: boolean; guided_session?: GuidedSession};
+
+// A restored result can be read explicitly. Only a fresh confirmed swipe that
+// produces a new selection can interrupt browsing with the automatic reveal.
+export function canAnnounceMatch(session: GuidedSession | undefined, revision: number | undefined, receipt: MatchReceipt | undefined, interaction: MatchInteraction | undefined, scope: number) {
+ const confirmed = receipt?.guided_session;
+ if (!session || !confirmed || receipt?.interaction_saved !== true || interaction?.scope !== scope) return false;
+ if (!canPresentMatch(session, revision) || !canPresentMatch(confirmed, revision)) return false;
+ if (confirmed.id !== session.id || confirmed.category !== session.category) return false;
+ const titles = matchTitles(session);
+ return titles !== interaction.previousTitles && titles === matchTitles(confirmed);
+}

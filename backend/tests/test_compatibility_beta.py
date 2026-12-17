@@ -10,6 +10,55 @@ def signal(key,kind='watched_liked',saved=False):return {'content_id':key,'decis
 def indexed(cards,signals=(),decisions=(),intent=None,prefs=None,weights=None,consumed=()):return CompatibilityIndex(cards,prefs or DurablePreferences(),intent or DiscoveryIntent(),signals,decisions,consumed,weights=weights)
 
 class CompatibilityDevelopment(unittest.TestCase):
+ def test_current_search_ignores_historical_interests_but_uses_confirmed_current_evidence(self):
+  from app.discovery.adaptive import Policy,readiness
+  for category in ('movie','tv'):
+   with self.subTest(category=category):
+    cards=[dict(card(k),content_type=category) for k in ('old1','old2','new1','new2','candidate')]
+    history=[signal('old1','interested'),signal('old2','interested')]
+    current=[dict(signal('new1','interested'),inherited=True),signal('new2','interested')]
+    intent=DiscoveryIntent(category=category,personalization='current_search')
+    policy=Policy(compatibility_version='compatibility-v2')
+    fresh=indexed(cards,history,intent=intent,prefs=DurablePreferences(favorite_genres=['Drama']))
+    self.assertEqual(fresh.digest,indexed(cards,intent=intent).digest)
+    untouched=fresh.order(cards[-1:])
+    self.assertFalse(readiness([],cards,untouched,intent,policy=policy,history_bootstrap=True)['ready'])
+    result=indexed(cards,history,current,intent=intent).order(cards[-1:])
+    support=result[0]['affinity']['support']
+    self.assertTrue(support['supported'])
+    self.assertEqual(support['historical_positive_titles'],0)
+    self.assertEqual({entry['content_id'] for entry in support['positive_anchors']},{'new1','new2'})
+    for mode in ('usual','explore'):
+     baseline=DiscoveryIntent(category=category,personalization=mode)
+     ranked=indexed(cards,history,intent=baseline).order(cards[-1:])
+     self.assertTrue(readiness([],cards,ranked,baseline,policy=policy,history_bootstrap=True)['ready'])
+
+ def test_genre_change_prioritizes_distinctive_current_swipes_without_creating_support(self):
+  old_tags=('ballroom','rendezvous')
+  new_tags=('armored truck','security vault')
+  mixed=card('mixed',('Action','Romance'),old_tags)
+  heist=card('heist',('Action',),new_tags)
+  corpus=[mixed,heist,card('old1',('Action','Romance'),old_tags),card('old2',('Action','Romance'),old_tags),
+          card('fresh',('Action',),new_tags),card('generic',('Action',),())]
+  history=[signal('old1'),signal('old2')]
+  fresh=signal('fresh','interested')
+  intent=DiscoveryIntent(genres=['Action'])
+  targets=[mixed,heist]
+  def ordered(focused,decisions=(),signals=history):
+   return CompatibilityIndex(corpus,DurablePreferences(),intent,signals,decisions,prioritize_current_search=focused).order(targets)
+  def top(ranked):return ranked[0]['id']
+  self.assertEqual(top(ordered(True)),top(ordered(False)))
+  self.assertEqual(top(ordered(False,[fresh])),'mixed')
+  ranked=ordered(True,[fresh])
+  self.assertEqual(top(ranked),'heist')
+  self.assertEqual({c['id']:c['affinity']['support'] for c in ranked},
+                   {c['id']:c['affinity']['support'] for c in ordered(False,[fresh])})
+  self.assertEqual(top(ordered(True,[dict(fresh,inherited=True)])),'heist')
+  self.assertEqual(top(ordered(True,signals=[*history,fresh])),'mixed')
+  generic=signal('generic','interested')
+  self.assertEqual(top(ordered(True,[generic])),top(ordered(False,[generic])))
+  self.assertFalse(any(c['affinity']['support']['supported'] for c in ordered(True,[fresh],[])))
+
  def test_interests_change_the_score_without_fake_growth_or_an_unreachable_85_gate(self):
   cards=[card(k) for k in ['a','b','c','negative','candidate']]
   intent=DiscoveryIntent(genres=['Drama']);prefs=DurablePreferences(favorite_genres=['Drama'])

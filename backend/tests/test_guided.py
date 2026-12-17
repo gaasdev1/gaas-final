@@ -66,7 +66,7 @@ class GuidedTests(unittest.IsolatedAsyncioTestCase):
         self.db.add_all([ContentGenre(content_id=self.cards[0],genre_id=g.id) for g in genres]+[ContentTag(content_id=self.cards[0],tag_id=t.id) for t in tags])
         await self.db.execute(text('INSERT INTO movie_details(content_id,runtime_minutes) VALUES(:id,90)'),{'id':self.cards[0]})
         provider=uuid4()
-        await self.db.execute(text("INSERT INTO providers(id,name,tmdb_id) VALUES(:id,'TEST PROVIDER',999)"),{'id':provider})
+        await self.db.execute(text("INSERT INTO providers(id,name,tmdb_id,logo_url) VALUES(:id,'TEST PROVIDER',999,'https://example.com/provider.png')"),{'id':provider})
         await self.db.execute(text("INSERT INTO content_providers(content_id,provider_id,availability_type,region_code,checked_at,data_source) VALUES(:c,:p,'flatrate','IT',now(),'tmdb/justwatch')"),{'c':self.cards[0],'p':provider})
         await self.db.commit()
         for intent in [DiscoveryIntent(),DiscoveryIntent(max_minutes=100),DiscoveryIntent(category='tv'),DiscoveryIntent(platform_required=True,platform_ids=[str(provider)],availability_modes=['flatrate'])]:
@@ -76,6 +76,10 @@ class GuidedTests(unittest.IsolatedAsyncioTestCase):
             old=serialize_rows((await self.db.execute(text(CATALOG_SELECT+where+' ORDER BY c.id LIMIT 10000'),params)).mappings().all())
             actual=await catalog_cards(self.db,intent=intent)
             self.assertEqual([c for _,c in actual],[c for _,c in old])
+            if old:
+                available=next((card for _,card in actual if card['id']==str(self.cards[0])),None)
+                if available:
+                    self.assertEqual(available['availability'][0]['logo_url'],'https://example.com/provider.png')
             from app.discovery.catalog import ranking_cards
             from app.discovery.ranking import hard_match
             from app.discovery.adaptive import rank,readiness
@@ -102,6 +106,96 @@ class GuidedTests(unittest.IsolatedAsyncioTestCase):
         from app.api.routes.sessions import create_session,Start
         result=await create_session(Start(category='movie',feed_revision=self.state['feed_revision']),Profile(id=self.user),self.db)
         self.assertEqual(result['id'],str(self.sid));self.assertEqual(result['category'],'movie')
+
+    async def test_vault_groups_owned_match_history_and_removes_all_repeats_of_the_title(self):
+        from app.api.routes.favorites import match_history,hide_match
+        owner,other=Profile(id=self.user),Profile(id=self.other)
+        archived,repeated,other_year,never_ready=uuid4(),uuid4(),uuid4(),uuid4()
+        await self.db.execute(text("UPDATE content SET title='TEST ONLY 0' WHERE id=:content"),{'content':self.cards[1]})
+        await self.db.execute(text("UPDATE content SET title='TEST ONLY 0',release_date=DATE '2001-01-01' WHERE id=:content"),{'content':self.cards[2]})
+        await self.db.execute(text("""UPDATE discovery_sessions SET status='CHOSEN',
+          chosen_content_id=:content,final_ids=ARRAY[:content]::uuid[] WHERE id=:sid"""),{'sid':self.sid,'content':self.cards[0]})
+        for sid,index,ready in [(archived,1,True),(repeated,0,True),(other_year,2,True),(never_ready,3,False)]:
+            await self.db.execute(text("""INSERT INTO discovery_sessions(id,user_id,category,feed_revision,
+              intent,status,final_ids,result_kind) VALUES(:id,:user,'movie',1,'{}','SUPERSEDED',
+              ARRAY[:content]::uuid[],:result)"""),{'id':sid,'user':self.user,'content':self.cards[index],
+                'result':'{"readiness":{"ready":'+str(ready).lower()+'}}'})
+        await self.db.commit()
+        rows={r['match_session_id']:r for r in await match_history(owner,self.db)}
+        self.assertEqual(set(rows),{str(self.sid),str(other_year)})
+        self.assertTrue(rows[str(self.sid)]['match_chosen'])
+        self.assertFalse(rows[str(other_year)]['match_chosen'])
+        self.assertEqual(await match_history(other,self.db),[])
+        with self.assertRaises(HTTPException) as error:
+            await hide_match(archived,other,self.db)
+        self.assertEqual(error.exception.status_code,404)
+        await self.db.rollback()
+        for _ in range(2):
+            self.assertEqual(await hide_match(self.sid,owner,self.db),{'ok':True})
+        async with self.sessions() as db:
+            self.assertEqual([r['match_session_id'] for r in await match_history(owner,db)],[str(other_year)])
+            self.assertEqual((await guided.read(db,self.user,self.sid))['chosen_content_id'],self.cards[0])
+            self.assertEqual(await db.scalar(text("SELECT count(*) FROM decision_receipts WHERE decision_kind='vault_hidden_match' AND user_id=:user"),{'user':self.user}),3)
+
+    async def test_vault_remove_watched_clears_the_rating_and_preserves_receipts_and_other_owner(self):
+        from app.api.routes.favorites import favorites,remove_watched
+        from app.discovery.consumption import consumed_sql,mark
+        from app.discovery.signals import profile_summary
+        owner,other=Profile(id=self.user),Profile(id=self.other)
+        genre=uuid4()
+        await self.db.execute(text("INSERT INTO genres(id,name) VALUES(:id,'Drama')"),{'id':genre})
+        await self.db.execute(text("INSERT INTO content_genres(content_id,genre_id) VALUES(:content,:genre)"),
+            {'content':self.cards[0],'genre':genre})
+        await mark(self.db,self.user,self.cards[0],True,uuid4())
+        rating_request=uuid4()
+        await self.send(0,'watched_liked',rating_request)
+        await save_decision(self.db,self.other,self.cards[0],'watched_disliked',uuid4(),0)
+        await self.db.execute(text("""INSERT INTO watchlist(id,user_id,content_id,watched)
+          VALUES(gen_random_uuid(),:user,:content,true)"""),{'user':self.user,'content':self.cards[0]})
+        await self.db.commit()
+        before=await profile_summary(self.db,self.user)
+        self.assertEqual(before['activity']['watched_liked'],1)
+        self.assertTrue(before['derived_taste']['genre_weights'])
+        result=await remove_watched(self.cards[0],owner,self.db)
+        self.assertTrue(result['removed_from_vault'])
+        self.assertTrue(result['judgment_removed'])
+        self.assertTrue(result['taste_updated'])
+        self.assertFalse(result['consumed'])
+        duplicate=await remove_watched(self.cards[0],owner,self.db)
+        self.assertEqual(duplicate['request_id'],result['request_id'])
+        self.assertTrue(duplicate['duplicate'])
+        with self.assertRaises(HTTPException) as error:
+            await remove_watched(self.cards[1],other,self.db)
+        self.assertEqual(error.exception.status_code,404)
+        await self.db.rollback()
+        async with self.sessions() as db:
+            self.assertEqual(await favorites(owner,db),[])
+            self.assertEqual((await favorites(other,db))[0]['decision_kind'],'watched_disliked')
+            profile=await profile_summary(db,self.user)
+            self.assertEqual(profile['activity']['watched_liked'],0)
+            self.assertEqual(profile['derived_taste']['genre_weights'],{})
+            self.assertEqual(profile['decisions'],[])
+            self.assertGreater(profile['search']['feed_revision'],before['search']['feed_revision'])
+            self.assertFalse(await db.scalar(text('SELECT EXISTS(SELECT 1 FROM ('+consumed_sql(legacy=False)+') consumed)'),{'user':self.user}))
+            self.assertEqual(await db.scalar(text('SELECT count(*) FROM discovery_session_decisions WHERE user_id=:user'),{'user':self.user}),0)
+            self.assertEqual(await db.scalar(text('SELECT count(*) FROM decision_receipts WHERE request_id=:request'),{'request':rating_request}),1)
+            replay=await save_decision(db,self.user,self.cards[0],'watched_liked',rating_request,0,self.sid)
+            self.assertTrue(replay['duplicate'])
+            self.assertEqual(await favorites(owner,db),[])
+
+    async def test_vault_remove_unrated_viewing_leaves_the_independent_interest(self):
+        from app.api.routes.favorites import favorites,remove_watched
+        from app.discovery.consumption import mark
+        owner=Profile(id=self.user)
+        await self.send(0,'interested')
+        await mark(self.db,self.user,self.cards[0],True,uuid4())
+        result=await remove_watched(self.cards[0],owner,self.db)
+        self.assertFalse(result['judgment_removed'])
+        self.assertFalse(result['taste_updated'])
+        self.assertEqual(await favorites(owner,self.db),[])
+        params={'user':self.user,'content':self.cards[0]}
+        for table in ('swipes','discovery_session_decisions'):
+            self.assertEqual(await self.db.scalar(text('SELECT decision_kind FROM '+table+' WHERE user_id=:user AND content_id=:content'),params),'interested')
 
     async def test_bootstrap_session_is_owned_revision_scoped_and_read_only(self):
         await self.send(0)

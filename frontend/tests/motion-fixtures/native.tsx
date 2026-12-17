@@ -8,4 +8,5 @@ let scale=1;const listeners=new Set<()=>void>();
 export const setFixtureTextScale=(next:number)=>{scale=next;listeners.forEach(fn=>fn());};
 const subscribe=(fn:()=>void)=>{listeners.add(fn);return()=>listeners.delete(fn);};
 export function useWindowDimensions(){const dimensions=Base.useWindowDimensions(),fontScale=useSyncExternalStore(subscribe,()=>scale,()=>1);return {...dimensions,fontScale};}
+export default useWindowDimensions;
 export const Text=forwardRef<any,any>((props,ref)=>{const fontScale=useSyncExternalStore(subscribe,()=>scale,()=>1),style=Base.StyleSheet.flatten(props.style)??{};return <Base.Text {...props} ref={ref} style={[props.style,fontScale===1?undefined:{fontSize:(typeof style.fontSize==='number'?style.fontSize:14)*fontScale,...(typeof style.lineHeight==='number'?{lineHeight:style.lineHeight*fontScale}:{})}]}/>;});

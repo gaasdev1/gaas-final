@@ -1,6 +1,6 @@
 from typing import Literal
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
 
 
 class StrictModel(BaseModel):
@@ -22,7 +22,7 @@ class CatalogFilters(StrictModel):
 class DiscoveryIntent(CatalogFilters):
     catalog_filter_overrides: list[Literal['min_year','max_year','min_public_rating']] = Field(default_factory=list,max_length=3)
     category: Literal['movie', 'tv'] = 'movie'
-    personalization: Literal['usual','explore'] = 'usual'
+    personalization: Literal['usual','explore','current_search'] = 'usual'
     override_blocked_genres: list[str] = Field(default_factory=list,max_length=20)
     moods: list[Literal['leggero', 'teso', 'emotivo', 'riflessivo', 'energico']] = Field(default_factory=list, max_length=4)
     genres: list[str] = Field(default_factory=list, max_length=12)
@@ -34,6 +34,8 @@ class DiscoveryIntent(CatalogFilters):
     languages: list[str] = Field(default_factory=list, max_length=10)
     popularity: Literal['any', 'less_known', 'popular'] = 'any'
     excluded_content_ids: list[UUID] = Field(default_factory=list, max_length=200)
+    # Server-managed, temporary search exclusions. Never durable taste signals.
+    rejected_proposal_ids: list[UUID] = Field(default_factory=list, max_length=200)
 
     @model_validator(mode='after')
     def valid_ranges(self):
@@ -54,10 +56,15 @@ class DurablePreferences(CatalogFilters):
     platform_ids: list[UUID] = Field(default_factory=list, max_length=20)
 
     @model_validator(mode='after')
-    def exclusive_genres(self):
-        if set(g.casefold() for g in self.favorite_genres)&set(g.casefold() for g in self.avoid_genres):
+    def exclusive_genres(self, info:ValidationInfo):
+        stored=bool(info.context and info.context.get('read_stored_preferences'))
+        if not stored and set(g.casefold() for g in self.favorite_genres)&set(g.casefold() for g in self.avoid_genres):
             raise ValueError('A genre cannot be both preferred and avoided')
         return self
+
+    @classmethod
+    def from_storage(cls, value):
+        return cls.model_validate(value, context={'read_stored_preferences':True})
 
 
 class IntentUpdate(StrictModel):
@@ -65,6 +72,10 @@ class IntentUpdate(StrictModel):
     auto_expand_genres: bool = False
     version: int = Field(ge=0)
     intent: DiscoveryIntent
+
+
+class SearchReset(IntentUpdate):
+    start_with_criteria: bool = False
 
 
 class ChatRequest(StrictModel):

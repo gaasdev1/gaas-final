@@ -25,8 +25,10 @@ test('same-render double activation creates one intention and one request',async
  const pending=deferred();let calls=0;const f=fixture(async r=>{calls++;await pending.promise;return ack(r)});await f.q.setAccount('A');
  assert.deepEqual(await Promise.all([f.q.enqueue(input(1)),f.q.enqueue({...input(1),request_id:'OTHER'})]),[true,false]);await tick();assert.equal(calls,1);pending.resolve();await tick();
 });
-test('HTTP rejection is visible and never automatically resubmitted',async()=>{
- let calls=0;const f=fixture(async()=>{calls++;throw{response:{status:409}}});await f.q.setAccount('A');await f.q.enqueue(input(1));await tick();await f.q.pump();assert.equal(calls,1);assert.equal(f.q.getState().records[0].phase,'rejected');assert.ok(f.q.getState().records[0].message);
+test('HTTP rejection is archived with its code and never blocks the next judgment',async()=>{
+ let calls=0;const f=fixture(async()=>{calls++;throw{response:{status:409,data:{detail:{code:'decision_changed'}}}}});await f.q.setAccount('A');await f.q.enqueue(input(1));
+ assert.equal(await f.q.drain(),true);assert.equal(calls,1);assert.equal(f.q.getState().records.length,0);
+ const rejected=f.q.getState().history[0];assert.equal(rejected.phase,'rejected');assert.equal(rejected.backend_code,'decision_changed');assert.equal(rejected.http_status,409);
 });
 test('lost response after commit reconciles the immutable receipt without another mutation',async()=>{
  const receipts=new Map();let sends=0;const f=fixture(async r=>{sends++;receipts.set(r.request_id,ack(r));throw Error('RESPONSE_LOST')},async id=>receipts.get(id));await f.q.setAccount('A');await f.q.enqueue(input(1));await tick();assert.equal(f.q.getState().records[0].phase,'uncertain');await f.q.reconcile();assert.equal(sends,1);assert.equal(f.q.getState().records.length,0);
@@ -47,15 +49,61 @@ test('storage failure starts no network request and does not hide an unrecorded 
  let calls=0;const f=fixture(async r=>{calls++;return ack(r)});await f.q.setAccount('A');f.storage.setItem=async()=>{throw Error('STORAGE_FAILED')};assert.equal(await f.q.enqueue(input(1)),false);await tick();assert.equal(calls,0);assert.equal(f.q.getState().records.length,0);assert.ok(f.q.getState().error);
 });
 
-test('read reconciliation checks all persisted phases without sending or changing immutable requests on 404',async()=>{
- let sends=0;const f=fixture(async()=>{sends++;throw Error('must not send')});const records=['uncertain','rejected'].map((phase,i)=>({...input(i),phase}));f.saved.set('gaas_decisions_v1:A',JSON.stringify(records));await f.q.setAccount('A');assert.equal(sends,0);assert.deepEqual(f.q.getState().records,records);for(const r of records)assert.equal(f.q.getState().receiptChecks[r.request_id].status,404);assert.equal(f.q.getState().reconciledCount,0);
+test('reconciliation checks the active request and skips historical rejections',async()=>{
+ let sends=0;const f=fixture(async()=>{sends++;throw Error('must not send')});const records=['uncertain','rejected'].map((phase,i)=>({...input(i),phase}));f.saved.set('gaas_decisions_v1:A',JSON.stringify(records));await f.q.setAccount('A');
+ assert.equal(sends,0);assert.deepEqual(f.q.getState().records,[records[0]]);assert.deepEqual(f.q.getState().history,[records[1]]);
+ assert.equal(f.q.getState().receiptChecks.R0.status,404);assert.equal(f.q.getState().receiptChecks.R1,undefined);
+ assert.equal(await f.q.drain(),false);
+ await f.q.verifyArchived('R1');assert.equal(sends,0);assert.equal(f.q.getState().receiptChecks.R1.status,404);assert.equal(f.q.getState().history.length,1);
 });
-test('an already confirmed queued or rejected snapshot is reconciled before the sender can repeat it',async()=>{
- let sends=0;const f=fixture(async()=>{sends++;throw Error('must not send')},async id=>ack(input(Number(id.slice(1)))));f.saved.set('gaas_decisions_v1:A',JSON.stringify([{...input(1),phase:'queued'},{...input(2),phase:'rejected'}]));await f.q.setAccount('A');await tick();assert.equal(sends,0);assert.equal(f.q.getState().records.length,0);assert.equal(f.q.getState().reconciledCount,2);
+test('queued confirmations reconcile at startup and archived confirmations require an explicit read',async()=>{
+ let sends=0;const f=fixture(async()=>{sends++;throw Error('must not send')},async id=>ack(input(Number(id.slice(1)))));f.saved.set('gaas_decisions_v1:A',JSON.stringify([{...input(1),phase:'queued'},{...input(2),phase:'rejected'}]));await f.q.setAccount('A');await tick();assert.equal(sends,0);assert.equal(f.q.getState().records.length,0);assert.equal(f.q.getState().reconciledCount,1);
+ assert.equal(f.q.getState().history.length,1);await f.q.verifyArchived('R2');assert.equal(sends,0);assert.equal(f.q.getState().history.length,0);assert.equal(f.q.getState().reconciledCount,2);
+});
+test('two archived choices survive reload with the full active capacity and no automatic reads',async()=>{
+ const pending=deferred();let reads=0;
+ const f=fixture(async r=>{await pending.promise;return ack(r);},async()=>{reads++;throw{response:{status:404}};});
+ const history=[1,2].map(n=>({...input(n,'OLD'),phase:'rejected'}));
+ f.saved.set('gaas_decisions_v1:A',JSON.stringify(history));
+ await f.q.setAccount('A');assert.equal(await f.q.drain(),true);
+ assert.deepEqual(f.q.getState().history,history);assert.equal(reads,0);
+ for(let i=0;i<24;i++)assert.equal(await f.q.enqueue(input(i)),true);
+ assert.equal(await f.q.enqueue(input(25)),false);
+ pending.resolve();await f.q.drain();
+ assert.deepEqual(JSON.parse(f.saved.get('gaas_decisions_v1:A')),history);
+});
+test('an uncertain retry cannot run after a receipt check reports an auth failure',async()=>{
+ let sends=0;const f=fixture(async()=>{sends++;throw Error('unexpected');},async()=>{throw{response:{status:401}};});
+ f.saved.set('gaas_decisions_v1:A',JSON.stringify([{...input(1),phase:'uncertain'}]));
+ await f.q.setAccount('A');await f.q.retry('R1');assert.equal(sends,0);assert.equal(f.q.getState().records[0].phase,'uncertain');
 });
 test('authentication and malformed receipts stay visible and never remove an unconfirmed payload',async()=>{
  const f=fixture(async()=>{throw Error('must not send')},async()=>{throw{response:{status:401}}});const record={...input(1),phase:'uncertain'};f.saved.set('gaas_decisions_v1:A',JSON.stringify([record]));await f.q.setAccount('A');assert.deepEqual(f.q.getState().records,[record]);assert.equal(f.q.getState().receiptChecks.R1.status,401);f.transport.receipt=async()=>({interaction_saved:true,request_id:'WRONG',guided_session:{id:'S'}});await f.q.reconcile();assert.deepEqual(f.q.getState().records,[record]);assert.equal(f.q.getState().receiptChecks.R1.status,'invalid_confirmation');
 });
 test('simultaneous receipt checks share a read and never replay an uncertain decision',async()=>{
  const delayed=deferred();let calls=0,sends=0;const f=fixture(async()=>{sends++;throw Error()},async()=>{calls++;await delayed.promise;throw{response:{status:404}}});await f.q.setAccount('A');f.saved.set('gaas_decisions_v1:A',JSON.stringify([{...input(1),phase:'uncertain'}]));await f.q.setAccount(undefined);const loading=f.q.setAccount('A');await tick();const reading=f.q.reconcile();delayed.resolve();await Promise.all([loading,reading]);assert.equal(calls,1);assert.equal(sends,0);
+});
+
+test('a failed admission during a previous receipt neither sends nor reappears after reload',async()=>{
+ const pending=deferred(),admission=deferred(),started=deferred(),calls=[];
+ const f=fixture(async r=>{calls.push(r.request_id);if(r.request_id==='R1')await pending.promise;return ack(r)});
+ await f.q.setAccount('A');
+ await f.q.enqueue(input(1));await tick();
+ const write=f.storage.setItem;
+ let second;
+ f.storage.setItem=async(k,v)=>{
+  if(v==='[]'&&!second)second=f.q.enqueue(input(2));
+  if(JSON.parse(v).some(r=>r.request_id==='R2'&&r.phase==='queued')){started.resolve();await admission.promise;}
+  return write(k,v);
+ };
+ pending.resolve();await started.promise;await tick();
+ const sentDuringWrite=calls.includes('R2');
+ admission.reject(Error('STORAGE_FAILED'));
+ assert.equal(await second,false);await tick();
+ assert.equal(sentDuringWrite,false);assert.deepEqual(calls,['R1']);
+ assert.equal(f.q.getState().lastReceipt.request_id,'R1');
+ assert.equal(JSON.parse(f.saved.get('gaas_decisions_v1:A')).length,0);
+ const restored=new DecisionQueue(f.storage,f.transport,()=> 'A');
+ await restored.setAccount('A');assert.equal(await restored.drain(),true);
+ assert.deepEqual(calls,['R1']);
 });

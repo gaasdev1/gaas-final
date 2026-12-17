@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),ts=require('typescript');
 function load(file,resolve){const filename=path.resolve(__dirname,'..',file),m=new Module(filename);m.paths=Module._nodeModulePaths(path.dirname(filename));m.require=n=>n==='@/components/Typography'?{Text:'text',TextInput:'input'}:n==='@/components/AnimatedTypography'?{AnimatedText:'text'}:resolve?.(n)??require(n);m._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,filename);return m.exports;}
-const {premiumMatchFrame,alignmentCandidateFrame,alignmentLanding,cinematic}=load('services/cinematic-motion.ts');
+const {premiumMatchFrame,alignmentCandidateFrame,alignmentLanding,cinematic,matchPlaybackFrame,advanceMatchPlayback,matchPlaybackEnd}=load('services/cinematic-motion.ts');
 const guided=load('services/guided-state.ts'),presentation=load('services/match-presentation.ts',n=>n==='./guided-state'?guided:undefined);
 
 test('continuing exploration dismisses only this account/session result across reload',async()=>{
@@ -31,6 +31,20 @@ test('only supplied secondary posters converge symmetrically and disappear befor
  const left=alignmentCandidateFrame(0,-1,240),right=alignmentCandidateFrame(0,1,240);assert.equal(left.x,-right.x);assert.equal(left.rotationZ,-right.rotationZ);
  for(const side of [-1,1]){const aligned=alignmentCandidateFrame(450,side,240);assert.equal(Math.abs(aligned.x),0);assert.equal(aligned.scale,1);assert.equal(Math.abs(aligned.rotationY),0);assert.equal(alignmentCandidateFrame(700,side,240).opacity,0);assert.equal(alignmentCandidateFrame(0,side,240,true).opacity,0);}
 });
+test('a suspended frame cannot skip the flip, the actions or the completed poster hold',()=>{
+ const suspendedAt=1100;
+ const resumed=advanceMatchPlayback(suspendedAt,5200);
+ const firstFrame=matchPlaybackFrame(resumed);
+ assert.equal(resumed,1150);
+ assert.equal(firstFrame.phase,0);
+ assert.equal(firstFrame.fade,0);
+ assert(premiumMatchFrame(firstFrame.elapsed).rotation<90);
+ assert.equal(advanceMatchPlayback(resumed,1000/30),resumed+1000/30);
+ const hold=cinematic.revealDuration+cinematic.revealHold;
+ assert.deepEqual(matchPlaybackFrame(hold),{elapsed:cinematic.reveal,phase:5,fade:0});
+ assert.equal(matchPlaybackFrame(matchPlaybackEnd).phase,6);
+ assert.equal(matchPlaybackFrame(matchPlaybackEnd).fade,1);
+});
 test('reduced motion is a settled result without glow, rotation or reflective movement',()=>{
  assert.deepEqual(premiumMatchFrame(0,true),premiumMatchFrame(1750,true));assert.equal(premiumMatchFrame(0,true).backRotation,0);assert.equal(premiumMatchFrame(0,true).glow,0);assert.equal(premiumMatchFrame(0,true).sheen,0);
 });
@@ -53,6 +67,35 @@ test('preparing the automatic result never writes a seen marker or blocks access
  assert.deepEqual(await presentation.prepareMatchPresentation(storage,'TEST_ONLY',()=>true),{reveal:true});assert.equal(writes,0);
  assert.deepEqual(await presentation.prepareMatchPresentation({...storage,getItem:async()=>{throw Error('TEST ONLY');}},'TEST_ONLY',()=>true),{reveal:true});assert.equal(writes,0);
  assert.equal(await presentation.prepareMatchPresentation(storage,'TEST_ONLY',()=>false),undefined);assert.equal(writes,0);
+});
+test('opening Scopri offers restored READY and CHOSEN without automatically presenting either',()=>{
+ const ready={id:'S',category:'movie',status:'READY',presentable:true,feed_revision:8,readiness:{ready:true},final_items:[{id:'A'}]};
+ for(const result of [ready,{...ready,status:'CHOSEN',chosen_content_id:'A'}]){
+  assert(guided.resultAvailable(result,8));
+  assert.equal(presentation.canAnnounceMatch(result,8,undefined,undefined,1),false);
+  assert.equal(presentation.canAnnounceMatch(result,8,{interaction_saved:true,guided_session:result},undefined,1),false);
+ }
+});
+test('only a new selection confirmed for a swipe during this visit and search can auto-open',()=>{
+ const ready={id:'S',category:'movie',status:'READY',presentable:true,feed_revision:8,readiness:{ready:true},final_items:[{id:'A'},{id:'B'}]};
+ const receipt={interaction_saved:true,guided_session:ready},interaction={scope:1,previousTitles:'[]'};
+ const can=(session=ready,r=receipt,i=interaction,scope=1,revision=8)=>presentation.canAnnounceMatch(session,revision,r,i,scope);
+ assert(can());
+ assert.equal(can(ready,{...receipt,interaction_saved:false}),false);
+ assert.equal(can(ready,receipt,interaction,2),false);
+ assert.equal(can(ready,receipt,interaction,1,9),false);
+ assert.equal(can({...ready,id:'OTHER'}),false);
+ assert.equal(can({...ready,category:'tv'}),false);
+ assert.equal(can({...ready,final_items:[{id:'C'}]}),false);
+ assert.equal(can(ready,receipt,{scope:1,previousTitles:presentation.matchTitles({...ready,final_items:[...ready.final_items].reverse()})}),false);
+});
+test('a deferred READY reference prevents replay of the same selection and permits a new one',()=>{
+ const pending={id:'S',category:'movie',status:'VALIDATING',persisted_status:'READY',proposal_key:'A,B',feed_revision:8,final_items:[]};
+ const ready={...pending,status:'READY',presentable:true,readiness:{ready:true},final_items:[{id:'B'},{id:'A'}]};
+ const interaction={scope:1,previousTitles:presentation.matchBeforeSwipe(pending)};
+ assert(!presentation.canAnnounceMatch(ready,8,{interaction_saved:true,guided_session:ready},interaction,1));
+ const changed={...ready,final_items:[{id:'C'},{id:'A'}]};
+ assert(presentation.canAnnounceMatch(changed,8,{interaction_saved:true,guided_session:changed},interaction,1));
 });
 test('only a completed scene records shown; an existing completion opens the static result rather than blocking it',async()=>{
  const values=new Map(),storage={getItem:async key=>values.get(key)??null,setItem:async(key,value)=>values.set(key,value)};

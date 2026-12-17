@@ -31,6 +31,46 @@ class RankingPerformanceTests(unittest.TestCase):
         self.assertEqual(before,after)
         self.assertEqual(adaptive.readiness(decisions,cards,before,intent),adaptive.readiness(decisions,cards,after,intent,feature_by_id=features))
 
+class GuidedSnapshotPerformanceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_confirmation_reuses_effective_intent_with_identical_public_result(self):
+        from datetime import datetime, timezone
+        from unittest.mock import AsyncMock, patch
+        from app.discovery import guided
+
+        instant=datetime(2026,12,15,tzinfo=timezone.utc)
+        policy=adaptive.Policy(compatibility_version='compatibility-v2')
+        user,session_id,content_id=map(UUID,['00000000-0000-4000-8000-000000000001',
+          '00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003'])
+        base_intent=DiscoveryIntent()
+        prefs=DurablePreferences(min_year=1990,max_year=2010,blocked_genres=['Horror'])
+        expected=store.effective_intent(base_intent,prefs)
+        ranked=[{'id':str(content_id),'affinity':{'reasons':[]}}]
+        card={'id':str(content_id),'title':'TEST ONLY','image_url':'https://example.com/poster.jpg'}
+        for ready in (False,True):
+            with self.subTest(ready=ready):
+                row={'id':session_id,'user_id':user,'category':'movie','feed_revision':1,'intent':base_intent.model_dump(),
+                     'updated_at':instant,'result_kind':None,'status':'ACTIVE','final_ids':[],'chosen_content_id':None,
+                     '_validated_at':instant,'_excluded_ids':[],'_current_revision':1,'_features':{}}
+                updated={**row,'status':'READY' if ready else 'ACTIVE','final_ids':[content_id] if ready else [],'_decision_count':3}
+                db=SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(mappings=lambda:SimpleNamespace(one=lambda:updated))))
+                progress={'ready':ready,'top_ids':[str(content_id)],'supported_proposal_ids':[str(content_id)]}
+                with (patch.object(guided,'current_policy',return_value=policy),
+                      patch.object(guided,'ranked_candidates',new_callable=AsyncMock,return_value=([card],ranked,[],expected)),
+                      patch.object(adaptive,'readiness',return_value=progress),
+                      patch.object(store,'preferences',new_callable=AsyncMock,return_value=prefs) as preferences,
+                      patch.object(guided,'catalog_cards',new_callable=AsyncMock,return_value=[(None,dict(card))]),
+                      patch.object(guided,'hard_match',side_effect=lambda card,intent,*_:intent==expected)):
+                    selected=await guided.select_final(db,row)
+                    old_snapshot={key:value for key,value in selected.items() if key!='_effective_intent'}
+                    before=await guided.public(db,old_snapshot)
+                    preferences.assert_awaited_once_with(db,user)
+                    preferences.reset_mock()
+                    after=await guided.public(db,selected)
+                    preferences.assert_not_awaited()
+                    self.assertEqual(before,after)
+                    self.assertEqual(after['presentable'],ready)
+
+
 @unittest.skipUnless(os.getenv('GAAS_TEST_POSTGRES')=='1','Requires guarded local PostgreSQL')
 class FeedPerformanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_excluded_batches_preserve_cursor_cards_and_seen_with_fewer_reads(self):

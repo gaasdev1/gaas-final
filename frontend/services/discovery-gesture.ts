@@ -1,6 +1,14 @@
-// Existing gesture thresholds; vertical browsing must never become a decision.
-export const capturesDiscoveryGesture=(dx:number,dy:number,disabled:boolean)=>!disabled&&Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.4;
-export function decisionForDrag(dx:number,startedScope:string,currentScope:string,disabled:boolean):'left'|'right'|undefined{
- if(disabled||startedScope!==currentScope||Math.abs(dx)<80)return undefined;
- return dx>0?'right':'left';
+export type DiscoveryGesture='left'|'right'|'up'|'down';
+
+export function discoveryGestureDirection(dx:number,dy:number,vertical:boolean):DiscoveryGesture|undefined {
+ const x=Math.abs(dx),y=Math.abs(dy);
+ if(x>12&&x>y*1.4)return dx>0?'right':'left';
+ if(vertical&&y>16&&y>x*1.4)return dy<0?'up':'down';
+}
+
+export function decisionForDrag(dx:number,dy:number,started:DiscoveryGesture|undefined,startedScope:string,currentScope:string,vertical:boolean){
+ const current=discoveryGestureDirection(dx,dy,vertical);
+ if(!current||current!==started||startedScope!==currentScope)return undefined;
+ const threshold=current==='up'||current==='down'?90:80;
+ return Math.max(Math.abs(dx),Math.abs(dy))>=threshold?current:undefined;
 }

@@ -3,7 +3,10 @@ export type ContentType = 'movie' | 'tv' | 'anime' | 'manga' | 'game' | 'book' |
 export type Content = {
   id: string;
   watched?:boolean;saved?:boolean;decision_kind?:string|null;selection_label?:string;selection_group?:'personalized'|'popular'|'catalog';
-  affinity?:{compatibility?:{version:string;value:number|null;scale:number;calibrated_probability:false;coverage:number;sufficiency?:'supported'|'limited';reasons:string[];components?:{source:string;value:number;weight:number;points:number;known:boolean;reason:string}[]};version:string;score?:number;reasons:string[];contributions?:{source:string;value:number;reason:string}[]};
+  match_session_id?: string;
+  match_chosen?: boolean;
+  match_date?: string;
+  affinity?:{compatibility?:{version:string;value:number|null;scale:number;calibrated_probability:false;coverage:number;sufficiency?:'supported'|'limited';reasons:string[];components?:{source:string;value:number;weight:number;points:number;known:boolean;reason:string}[]};support?:{supported:boolean;external_positive_titles:number;historical_positive_titles?:number;contrary_titles?:number};version:string;score?:number;reasons:string[];contributions?:{source:string;value:number;reason:string}[]};
   content_type: ContentType;
   title: string;
   description: string;
@@ -36,7 +39,10 @@ export type Content = {
   series_status?: string|null;
   explanation_source?: string;
   availability_status?: string;
+  availability_region?: string;
+  availability_max_age_days?: number;
+  availability_checked_at?: string|null;
   decision_version?:number;
   catalog_updated_at?:string;
-  availability?: {catalog_id?:number|null;provider_id:string;name:string;mode:string;region:string;url?:string;checked_at:string;source:string}[];
+  availability?: {catalog_id?:number|null;provider_id:string;name:string;logo_url?:string|null;mode:string;region:string;url?:string;checked_at:string;source:string}[];
 };

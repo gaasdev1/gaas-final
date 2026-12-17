@@ -130,7 +130,23 @@ export class SessionManager {
     if (!session) return;
     let token = session.access_token;
     if (session.expires_at && session.expires_at * 1000 <= this.now() + 30000) token = await this.refresh();
-    const read = () => this.transport.get('/profile', {params:this.bootstrapForEntry()?{include_discovery:true}:undefined, headers: { Authorization: `Bearer ${token}` }, signal: this.signal });
+    let includeDiscovery = this.bootstrapForEntry();
+    const read = async () => {
+      const request = { headers: { Authorization: `Bearer ${token}` }, signal: this.signal };
+      if (!includeDiscovery) return this.transport.get('/profile', request);
+      try {
+        return await this.transport.get('/profile', {
+          ...request, params: { include_discovery: true }, timeout: 5000,
+        });
+      } catch (error) {
+        this.current(revision);
+        const status = errorStatus(error);
+        if (request.signal.aborted || (status !== undefined && status < 500)) throw error;
+        // The Feed bootstrap is optional. Verify the profile independently.
+        includeDiscovery = false;
+        return this.transport.get('/profile', request);
+      }
+    };
     const readExisting = async () => {
       try { return await read(); }
       catch (error) {

@@ -55,15 +55,27 @@ def similarity(a, b):
 
 
 class CompatibilityIndex:
-    def __init__(self, cards, prefs, intent, signals=(), decisions=(), consumed=(), weights=None):
+    def __init__(self, cards, prefs, intent, signals=(), decisions=(), consumed=(), weights=None, *, prioritize_current_search=False):
         self.intent, self.prefs = intent, prefs
         self.weights = dict(weights or WEIGHTS)
         self.cards = {str(c['id']): c for c in cards}
-        self.features = {key: thematic(c,intent) for key, c in self.cards.items()}
+        self._requested=keys(intent.genres)
+        self._full_features = {key: thematic(c) for key,c in self.cards.items()} if prioritize_current_search else {}
+        self.features = ({key: {'genres':f['genres'] & self._requested if self._requested else f['genres'], 'keywords':f['keywords']}
+                          for key,f in self._full_features.items()} if self._full_features
+                         else {key: thematic(c,intent) for key,c in self.cards.items()})
+        self._theme_inputs={key:(tuple(c.get('genres') or []),tuple(c.get('tags') or [])) for key,c in self.cards.items()}
+        self._identity_inputs={key:(c.get('title'),c.get('release_year'),c.get('content_type')) for key,c in self.cards.items()}
+        self._identities={key:identity(c) for key,c in self.cards.items()}
+        from app.discovery.ranking import MOOD_GENRES
+        self._moods=keys([g for m in intent.moods for g in MOOD_GENRES[m]])
+        self._liked,self._avoided=keys(prefs.favorite_genres),keys(prefs.avoid_genres)
+
         consumed = set(map(str, consumed))
+        current_only = intent.personalization == 'current_search'
         current = {str(d['content_id']): d['decision_kind'] for d in decisions}
         inherited={str(d['content_id']) for d in decisions if d.get('inherited')}
-        records = {str(d['content_id']): d for d in signals}
+        records = {} if current_only else {str(d['content_id']): d for d in signals}
         # Session actions override an older interest; explicit current judgments win.
         for key, kind in current.items():
             old = records.get(key, {})
@@ -87,12 +99,29 @@ class CompatibilityIndex:
             # Conflicting duplicate identities resolve adversely at equal priority.
             if old is None or (priority, -sign) > (old['priority'], -old['sign']) or (priority,-sign)==(old['priority'],-old['sign']) and key<old['id']:
                 grouped[canonical] = {'id': key, 'identity': canonical, 'channel': channel,
-                                      'sign': sign, 'priority': priority,'historical':channel=='watched' or key not in current or key in inherited}
-        if intent.personalization == 'explore':
+                                      'sign': sign, 'priority': priority,'historical':not current_only and (channel=='watched' or key not in current or key in inherited)}
+        if intent.personalization != 'usual':
             grouped = {k: v for k, v in grouped.items() if v['channel'] == 'session'}
         self.anchors = list(grouped.values())
         self.by_identity = grouped
-        self.digest=hashlib.sha256(json.dumps({'version':VERSION,'weights':self.weights,'rules':SUPPORT_RULES,'intent':intent.model_dump(mode='json'),'preferences':prefs.model_dump(mode='json'),'anchors':sorted((a['id'],a['channel'],a['sign']) for a in self.anchors),'metadata':[(k,{axis:sorted(values) for axis,values in f.items()}) for k,f in sorted(self.features.items())],'consumed':sorted(consumed)},sort_keys=True).encode()).hexdigest()
+        self.current_themes = {}
+        if prioritize_current_search:
+            # A compatible refinement of the same Chat direction keeps its own
+            # decisions. General history and watched judgments still break ties.
+            current_anchors = [a for a in self.anchors if a['channel']=='session' and a['id'] in current]
+            if any(a['sign']>0 for a in current_anchors):
+                self.current_themes = {a['id']: self._distinguishing_theme(self.cards[a['id']]) for a in current_anchors}
+        digest_intent=intent.model_dump(mode='json')
+        digest_metadata=self._full_features or self.features
+        anchors=sorted((a['id'],a['channel'],a['sign']) for a in self.anchors)
+        if prioritize_current_search:
+            # A change in the source or distinguishing metadata must revalidate READY.
+            digest_intent['prioritize_current_search']=True
+            anchors=sorted((a['id'],a['channel'],a['sign'],a['historical'],a['id'] in self.current_themes) for a in self.anchors)
+        # Hard profile exclusions are already in the effective intent. Changes
+        # to unused tastes must not reset proposal stability in this mode.
+        digest_preferences={} if current_only else prefs.model_dump(mode='json')
+        self.digest=hashlib.sha256(json.dumps({'version':VERSION,'weights':self.weights,'rules':SUPPORT_RULES,'intent':digest_intent,'preferences':digest_preferences,'anchors':anchors,'metadata':[(k,{axis:sorted(values) for axis,values in f.items()}) for k,f in sorted(digest_metadata.items())],'consumed':sorted(consumed)},sort_keys=True).encode()).hexdigest()
         self.inverted = defaultdict(set)
         for n, anchor in enumerate(self.anchors):
             for axis, values in self.features[anchor['id']].items():
@@ -105,9 +134,28 @@ class CompatibilityIndex:
         self._scores, self._supports = {}, {}
         self._memo_enabled = False
 
+    def _theme(self,card):
+        key=str(card['id'])
+        if self._theme_inputs.get(key)==(tuple(card.get('genres') or []),tuple(card.get('tags') or [])):
+            return self.features[key]
+        return thematic(card,self.intent)
+
+    def _distinguishing_theme(self, card):
+        key=str(card['id'])
+        cached=self._theme_inputs.get(key)==(tuple(card.get('genres') or []),tuple(card.get('tags') or []))
+        theme=self._full_features[key] if cached else thematic(card)
+        # A genre already required of every candidate is not an extra clue.
+        return {'genres':theme['genres']-self._requested,'keywords':theme['keywords']}
+
+    def _identity(self,card):
+        key=str(card['id'])
+        if self._identity_inputs.get(key)==(card.get('title'),card.get('release_year'),card.get('content_type')):
+            return self._identities[key]
+        return identity(card)
+
     def _surface_key(self, card):
-        f = thematic(card, self.intent)
-        own = identity(card)
+        f = self._theme(card)
+        own = self._identity(card)
         return (f['genres'], f['keywords'], own if own in self.by_identity else None)
 
     def score(self, card):
@@ -116,19 +164,22 @@ class CompatibilityIndex:
         key = (*self._surface_key(card), card.get('content_type'),
                card.get('runtime_minutes'), card.get('episode_runtime_minutes'),
                card.get('language'), card.get('release_year'), bool(card.get('availability')))
+        if self.current_themes:
+            key=(*key,self._distinguishing_theme(card)['genres'])
         if key not in self._scores:
             self._scores[key] = self._score(card)
-        return deepcopy(self._scores[key])
+        value=self._scores[key]
+        return {**value,'components':[dict(c) for c in value['components']],
+                'reasons':list(value['reasons']),'evidence_counts':dict(value['evidence_counts'])}
 
     def _score(self, card):
-        f = thematic(card,self.intent)
+        f = self._theme(card)
         values, known = dict.fromkeys(self.weights, 0.), set()
-        requested = keys(self.intent.genres)
+        requested = self._requested
         request = []
         if requested and f['genres']:
             request.append(len(requested & f['genres']) / sqrt(len(requested)*len(f['genres'])))
-        from app.discovery.ranking import MOOD_GENRES
-        moods = keys([g for m in self.intent.moods for g in MOOD_GENRES[m]])
+        moods = self._moods
         if moods and f['genres']:
             request.append(float(bool(moods & f['genres'])))
         # Callers pass hard-filtered candidates. Verified constraints have explicit
@@ -147,8 +198,8 @@ class CompatibilityIndex:
             request.append(1.)
         if request:
             known.add('request'); values['request'] = sum(request) / len(request)
-        if self.intent.personalization != 'explore' and f['genres']:
-            liked, avoided = keys(self.prefs.favorite_genres), keys(self.prefs.avoid_genres)
+        if self.intent.personalization == 'usual' and f['genres']:
+            liked, avoided = self._liked, self._avoided
             if liked or avoided:
                 known.add('declared')
                 values['declared'] = (len(f['genres'] & liked) - len(f['genres'] & avoided)) / len(f['genres'])
@@ -156,16 +207,23 @@ class CompatibilityIndex:
         for axis, tokens in f.items():
             for token in tokens:
                 hits.update(self.inverted.get((axis, token), ()))
-        best = defaultdict(list)
-        own = identity(card)
+        best = defaultdict(list);evidence_counts=dict.fromkeys(self.counts,0)
+        own = self._identity(card)
+        current_theme=self._distinguishing_theme(card) if self.current_themes else None
         for n in hits:
             anchor = self.anchors[n]
             if anchor['identity'] == own:
                 continue
+            evidence_counts[anchor['channel']]+=1
             value = similarity(f, self.features[anchor['id']])
             bucket = best[(anchor['channel'], anchor['sign'])]
             bucket.append(value); bucket.sort(reverse=True)
             del bucket[2:]
+            if current_theme is not None and anchor['id'] in self.current_themes:
+                bucket=best[('current_search',anchor['sign'])]
+                bucket.append(similarity(current_theme,self.current_themes[anchor['id']]))
+                bucket.sort(reverse=True)
+                del bucket[2:]
         if f['genres'] or f['keywords']:
             for channel, count in self.counts.items():
                 own_anchor = self.by_identity.get(own)
@@ -186,10 +244,13 @@ class CompatibilityIndex:
         positives = sorted((c for c in components if c['points'] > 0), key=lambda c: -c['points'])
         negatives = sorted((c for c in components if c['points'] < 0), key=lambda c: c['points'])
         reasons = [c['reason'] for c in positives[:2]] + [c['reason'] + ': segnali contrari' for c in negatives[:1]]
-        return {'version': VERSION, 'value': index, 'scale': 100, 'calibrated_probability': False,
+        result={'version': VERSION, 'value': index, 'scale': 100, 'calibrated_probability': False,
                 'coverage': round(sum(self.weights[k] for k in known), 2),
-                'components': components, 'evidence_counts': {c:sum(1 for n in hits if self.anchors[n]['channel']==c and self.anchors[n]['identity']!=own) for c in self.counts},
+                'components': components, 'evidence_counts': evidence_counts,
                 'reasons': reasons or ['Dati insufficienti per riconoscere un’affinità personale']}
+        if current_theme is not None:
+            result['_current_search_score']=round((sum(best[('current_search',1)])-sum(best[('current_search',-1)]))/2,6)
+        return result
 
     def support(self, card):
         if not self._memo_enabled:
@@ -197,10 +258,14 @@ class CompatibilityIndex:
         key = self._surface_key(card)
         if key not in self._supports:
             self._supports[key] = self._support(card)
-        return {**deepcopy(self._supports[key]), 'content_id': str(card['id'])}
+        value=self._supports[key]
+        copy_anchors=lambda entries:[{**a,'shared':{axis:list(values) for axis,values in a['shared'].items()}} for a in entries]
+        return {**value,'content_id':str(card['id']),
+                'positive_anchors':copy_anchors(value['positive_anchors']),
+                'contrary_anchors':copy_anchors(value['contrary_anchors'])}
 
     def _support(self, card):
-        f=thematic(card,self.intent);own=identity(card);hits=set()
+        f=self._theme(card);own=self._identity(card);hits=set()
         for axis,tokens in f.items():
             for token in tokens:hits.update(self.inverted.get((axis,token),()))
         positive=[];negative=[];weak=0;historical_positive=0;p=contrary=0
@@ -229,8 +294,11 @@ class CompatibilityIndex:
         # This execution-only threshold never changes evidence or readiness.
         self._memo_enabled = len(ranked) >= 500
         output = []
+        current_scores = {}
         for card in ranked:
             index = self.score(card)
+            if self.current_themes:
+                current_scores[card['id']]=index.pop('_current_search_score')
             support = self.support(card)
             index['evidence_revision']=self.digest
             index['sufficiency']='supported' if support['supported'] else 'limited'
@@ -242,4 +310,4 @@ class CompatibilityIndex:
         # Stable ID is the final tie break; a direct Like does not outrank
         # an equally compatible novel title. Popularity is not affinity.
         interested = {a['identity'] for a in self.anchors if a['channel'] == 'session' and a['sign'] > 0}
-        return sorted(output, key=lambda c: (-c['affinity']['score'], identity(c) in interested, str(c['id'])))
+        return sorted(output, key=lambda c: (-current_scores.get(c['id'],0), -c['affinity']['score'], identity(c) in interested, str(c['id'])))

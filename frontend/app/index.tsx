@@ -1,5 +1,6 @@
 import {visual as brand} from '@/config/visual';
 import {Text} from '@/components/Typography';
+import {Wordmark} from '@/components/brand/Wordmark';
 import { Link } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
@@ -42,15 +43,15 @@ function Splash() {
             <Sparkles color={brand.colors.accent} size={17} />
           </View>
           <View>
-            <Text style={styles.logo}>GAAS</Text>
-            <Text style={styles.kicker}>AI decision system</Text>
+            <Wordmark width={48} ink={brand.colors.text} accent={brand.colors.accent}/>
+            <Text style={styles.kicker}>Film, serie e indecisione</Text>
           </View>
         </View>
 
         <View style={styles.hero}>
-          <Text style={styles.title}>Smetti di scorrere.{'\n'}Inizia a scegliere.</Text>
+          <Text style={styles.title}>Il film dura due ore.{'\n'}Sceglierlo anche no.</Text>
           <Text style={styles.copy}>
-            Scopri Film e Serie TV a partire dal tuo gusto e dal mood del momento.
+            Tu porta i gusti. Al prossimo Film o Serie TV pensiamo insieme.
           </Text>
           <Animated.View style={[styles.intentBubble, { opacity: fade }]}>
             <Text style={styles.intentLabel}>stasera potresti scrivere</Text>
@@ -77,7 +78,7 @@ function Splash() {
           </Link>
           <Link href="/login" asChild>
             <Pressable style={styles.secondary}>
-              <Text style={styles.secondaryText}>Ho gia un account</Text>
+              <Text style={styles.secondaryText}>Ho già un account</Text>
             </Pressable>
           </Link>
         </View>

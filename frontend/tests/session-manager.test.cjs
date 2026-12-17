@@ -28,6 +28,26 @@ test('onboarded account restores from storage and keeps its verified profile', a
   const second = new SessionManager(store, transport); await second.initialize();
   assert.equal(second.getState().status, 'ready'); assert.equal(second.getState().profile.id, A.id); assert.equal(second.getState().profile.onboarding_completed, true);
 });
+test('a failed optional discovery bootstrap does not block the verified profile', async () => {
+  for (const error of [failure(500), new Error('Request timed out')]) {
+    const calls = [];
+    const manager = new SessionManager(storage(), {
+      get: async (route, config) => {
+        calls.push({route, config});
+        if (config.params?.include_discovery) throw error;
+        return {data: A};
+      },
+      post: async () => assert.fail('Unexpected write'),
+    }, () => Date.now(), () => true);
+    await manager.initialize();
+    await manager.accept(session());
+    assert.equal(manager.getState().status, 'ready');
+    assert.deepEqual(calls.map(({route, config}) => [route, config.params]), [
+      ['/profile', {include_discovery: true}], ['/profile', undefined],
+    ]);
+    assert.equal(manager.takeBootstrap(), undefined);
+  }
+});
 test('incomplete profile stays incomplete until the persisted profile says completed', async () => {
   let profile = B; const store = storage(); const transport = { get: async () => ({ data: profile }), post: async () => {} };
   const manager = new SessionManager(store, transport); await manager.initialize(); await manager.accept(session(B.id));
